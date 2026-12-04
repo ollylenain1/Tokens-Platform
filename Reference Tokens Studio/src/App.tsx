@@ -1,0 +1,163 @@
+import { useEffect, useState, type ComponentType } from "react";
+import { CommandPalette } from "./components/CommandPalette";
+import { Sidebar } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
+import { Toaster } from "./components/ui";
+import { StoreProvider, useStore } from "./state/store";
+import { UIProvider, useMediaQuery, useUI, type View } from "./state/ui";
+import { ActivityView } from "./views/ActivityView";
+import { BranchesView } from "./views/BranchesView";
+import { ExportsView } from "./views/ExportsView";
+import { IntegrationsView } from "./views/IntegrationsView";
+import { ThemesView } from "./views/ThemesView";
+import { TokensView } from "./views/TokensView";
+import NativeRepositoryView from "./views/NativeRepositoryView";
+
+const VIEWS: Record<Exclude<View, "repository">, ComponentType> = {
+  tokens: TokensView,
+  themes: ThemesView,
+  exports: ExportsView,
+  branches: BranchesView,
+  activity: ActivityView,
+  integrations: IntegrationsView,
+};
+
+function Shell() {
+  const { nav, navigate } = useUI();
+  const { busy, error, storageError, pending, connected } = useStore();
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  const tablet = useMediaQuery("(min-width: 768px)");
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (tablet) setDrawerOpen(false);
+  }, [tablet]);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [nav.view]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
+  const ActiveView = nav.view === "repository" ? null : VIEWS[nav.view];
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-canvas text-fg">
+      {tablet && (
+        <Sidebar
+          collapsed={desktop ? collapsed : true}
+          showToggle={desktop}
+          onToggle={() => setCollapsed((value) => !value)}
+          onOpenPalette={() => setPaletteOpen(true)}
+        />
+      )}
+      {!tablet && drawerOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-black/60 animate-fade"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <div className="relative h-full shadow-[16px_0_48px_rgba(0,0,0,0.5)] animate-drawer">
+            <Sidebar
+              collapsed={false}
+              showToggle={false}
+              onOpenPalette={() => {
+                setDrawerOpen(false);
+                setPaletteOpen(true);
+              }}
+              onNavigate={() => setDrawerOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar onOpenMenu={tablet ? undefined : () => setDrawerOpen(true)} />
+        {ActiveView && storageError && (
+          <div role="alert" className="bg-red-500/10 p-3 text-sm text-red-300">
+            {storageError}
+          </div>
+        )}
+        {ActiveView && error && (
+          <div role="alert" className="bg-red-500/10 p-3 text-sm text-red-300">
+            {error}
+          </div>
+        )}
+        {ActiveView && pending && nav.view !== "branches" && (
+          <div className="bg-amber-500/10 p-3 text-sm">
+            Repository conflicts need your review.{" "}
+            <button className="underline" onClick={() => navigate({ view: "branches" })}>
+              Resolve conflicts
+            </button>
+          </div>
+        )}
+        {ActiveView && !connected && nav.view !== "integrations" && (
+          <div className="border-b border-line px-4 py-2 text-sm text-fg-muted">
+            Offline draft · Changes stay in this browser until you connect and push.{" "}
+            <button
+              className="ml-2 text-pill-fg underline"
+              onClick={() => navigate({ view: "integrations" })}
+            >
+              Connect GitLab
+            </button>
+          </div>
+        )}
+        <main className="relative flex min-h-0 flex-1" aria-busy={!!ActiveView && !!busy}>
+          <div className={ActiveView ? "hidden" : "flex min-h-0 min-w-0 flex-1"}>
+            <NativeRepositoryView />
+          </div>
+          {ActiveView && (
+            <div
+              className="flex min-h-0 min-w-0 flex-1"
+              inert={!!busy || (!!pending && nav.view !== "branches")}
+            >
+              <ActiveView />
+            </div>
+          )}
+          {ActiveView && busy && (
+            <div
+              role="status"
+              className="absolute inset-0 z-50 grid place-items-center bg-canvas/70 backdrop-blur-sm"
+            >
+              <div className="rounded-xl border border-line-strong bg-raised px-6 py-4 text-sm">
+                {busy}…
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <Toaster />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <StoreProvider>
+      <UIProvider>
+        <Shell />
+      </UIProvider>
+    </StoreProvider>
+  );
+}
