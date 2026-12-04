@@ -67,7 +67,7 @@ import {
   thClass,
 } from "../components/ui";
 
-const GROUP_COLOR = "#a855f7";
+const GROUP_COLOR = "var(--app-accent-fg)";
 export const BRAND_COLORS = ["#4f8ff7", "#a37bf7", "#22c4d8", "#f2a93b", "#34c38f", "#f2637e"];
 
 function uniqueSlug(base: string, taken: string[]): string {
@@ -231,7 +231,7 @@ export function ThemesView() {
                   trailing={
                     count ? (
                       <span
-                        className="size-1.5 shrink-0 rounded-full bg-red-400"
+                        className="size-1.5 shrink-0 rounded-full bg-danger"
                         title={pluralize(count, "issue")}
                       />
                     ) : null
@@ -278,7 +278,7 @@ export function ThemesView() {
                 aria-pressed={issuesOnly}
                 onClick={() => setIssuesOnly((value) => !value)}
               >
-                <TriangleAlert size={14} className="text-red-300" />
+                <TriangleAlert size={14} className="text-danger" />
                 {pluralize(mappingIssueCount, "issue")}
               </Button>
             )}
@@ -307,7 +307,7 @@ export function ThemesView() {
           />
         )}
         {selectedBrand && selectedSummary && (
-          <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line bg-[#121111] px-4 py-2 text-[13px] text-fg-subtle">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line bg-sidebar px-4 py-2 text-[13px] text-fg-subtle">
             <span className="flex items-center gap-2 text-fg">
               <span
                 className="size-2 rounded-full"
@@ -324,7 +324,7 @@ export function ThemesView() {
             <span>
               {selectedSummary.mapped}/{data.semantic.length} mapped
             </span>
-            <span className={selectedSummary.issues.length ? "text-red-300" : "text-emerald-300"}>
+            <span className={selectedSummary.issues.length ? "text-danger" : "text-success"}>
               {selectedSummary.issues.length
                 ? `${pluralize(selectedSummary.issues.length, "issue")} block publishing`
                 : "All references resolve"}
@@ -401,7 +401,7 @@ export function ThemesView() {
                     <td
                       className={cn(
                         "sticky left-0 z-10 h-10 border-b border-line px-3 transition-colors",
-                        focused ? "bg-[#1a1730]" : "bg-sunken",
+                        focused ? "bg-selected" : "bg-sunken",
                       )}
                     >
                       <button
@@ -410,7 +410,7 @@ export function ThemesView() {
                         onClick={() =>
                           navigate({ view: "tokens", setId: "semantic", tokenId: token.id })
                         }
-                        className="block max-w-full text-left font-mono text-[13px] text-fg hover:text-pill-fg sm:truncate"
+                        className="block max-w-full text-left font-mono text-[13px] text-fg hover:text-accent-fg sm:truncate"
                       >
                         {/* Narrow screens wrap long paths after a dot instead of truncating. */}
                         {token.path.split(".").map((segment, index, segments) => (
@@ -446,7 +446,7 @@ export function ThemesView() {
                     <td
                       className={cn(
                         "border-b border-l border-line",
-                        focused ? "bg-[#1a1730]" : "bg-canvas",
+                        focused ? "bg-selected" : "bg-canvas",
                       )}
                     />
                   </tr>
@@ -679,10 +679,10 @@ function MappingCell({
       className={cn(
         "h-10 border-b border-l border-line px-2 transition-colors",
         active
-          ? "bg-[#17161f]"
+          ? "bg-selected"
           : highlighted
-            ? "bg-[#141313]"
-            : "bg-canvas group-hover:bg-[#131212]",
+            ? "bg-hover"
+            : "bg-canvas group-hover:bg-hover",
       )}
     >
       <button
@@ -695,7 +695,7 @@ function MappingCell({
         {raw ? (
           <>
             {error ? (
-              <TriangleAlert size={15} className="shrink-0 text-red-300" />
+              <TriangleAlert size={15} className="shrink-0 text-danger" />
             ) : (
               <ValuePreview type={resolution.type} value={resolution.value} />
             )}
@@ -706,14 +706,14 @@ function MappingCell({
               </span>
             )}
             {error && (
-              <span className="min-w-0 flex-1 truncate text-xs text-red-300/80">
+              <span className="min-w-0 flex-1 truncate text-xs text-danger">
                 {ISSUE_LABELS[error.kind]}
               </span>
             )}
           </>
         ) : (
           <>
-            <Plus size={14} className="shrink-0 text-red-300/80" />
+            <Plus size={14} className="shrink-0 text-danger" />
             <RefPill tone="error" className="border-dashed">
               Not mapped
             </RefPill>
@@ -847,7 +847,7 @@ function ReferencePicker({
               >
                 <span className="grid w-[18px] shrink-0 place-items-center">
                   {option.resolution.error ? (
-                    <TriangleAlert size={13} className="text-red-300" />
+                    <TriangleAlert size={13} className="text-danger" />
                   ) : (
                     <ValuePreview
                       type={option.resolution.type}
@@ -865,7 +865,7 @@ function ReferencePicker({
                     : formatValue(option.resolution.value)}
                 </span>
                 <span className="grid w-3.5 shrink-0 place-items-center">
-                  {option.path === currentPath && <Check size={13} className="text-pill-fg" />}
+                  {option.path === currentPath && <Check size={13} className="text-accent-fg" />}
                 </span>
               </button>
             </div>
@@ -876,7 +876,7 @@ function ReferencePicker({
         <div className="mb-1 flex items-center justify-between">
           <span className="text-[11px] uppercase tracking-[0.04em] text-fg-dim">Current</span>
           {onInherit && (
-            <button type="button" onClick={onInherit} className="text-xs text-pill-fg">
+            <button type="button" onClick={onInherit} className="text-xs text-accent-fg">
               Use Base mapping
             </button>
           )}
@@ -884,7 +884,7 @@ function ReferencePicker({
             <button
               type="button"
               onClick={() => onSelect("")}
-              className="text-xs text-fg-subtle hover:text-red-300"
+              className="text-xs text-fg-subtle hover:text-danger"
             >
               Clear mapping
             </button>
@@ -894,7 +894,7 @@ function ReferencePicker({
           <>
             <ResolutionChain resolution={resolution} />
             {resolution.error && (
-              <p className="mt-1 text-xs leading-relaxed text-red-300">
+              <p className="mt-1 text-xs leading-relaxed text-danger">
                 {resolution.error.message}
               </p>
             )}
@@ -1074,12 +1074,12 @@ function BrandDialog({
                 className={cn(
                   "grid size-7 place-items-center rounded-full transition-shadow",
                   color === option
-                    ? "shadow-[0_0_0_2px_#151515,0_0_0_3.5px_#cac7fb]"
-                    : "hover:shadow-[0_0_0_2px_#151515,0_0_0_3.5px_#3a3a3a]",
+                    ? "ring-2 ring-focus ring-offset-2 ring-offset-sidebar"
+                    : "hover:ring-2 hover:ring-line-hover ring-offset-2 ring-offset-sidebar",
                 )}
                 style={{ backgroundColor: option }}
               >
-                {color === option && <Check size={13} className="text-white" />}
+                {color === option && <Check size={13} className="text-on-swatch" />}
               </button>
             ))}
           </div>
@@ -1109,7 +1109,7 @@ function BrandDialog({
           {editing && onDelete ? (
             <Button
               variant="ghost"
-              className="text-red-300 hover:text-red-200"
+              className="text-danger hover:text-danger"
               disabled={data.brands.length <= 1}
               onClick={onDelete}
             >

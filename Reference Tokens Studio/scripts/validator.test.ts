@@ -29,6 +29,23 @@ function run(file: string, ...args: string[]) {
   );
 }
 describe("packaged CI validator", () => {
+  it("validates one native token file without reading neighbouring documents", () => {
+    const { directory } = fixture();
+    const file = join(directory, "tokens.json");
+    writeFileSync(join(directory, "unrelated.json"), "invalid JSON");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        color: { $type: "color", $value: { colorSpace: "srgb", components: [0.1, 0.2, 0.3] } },
+      }),
+    );
+    const result = run(file);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("1 source tokens in 1 files");
+    writeFileSync(file, JSON.stringify({ color: { $type: "color", $value: "{missing}" } }));
+    expect(run(file).status).toBe(1);
+    expect(run(file).stderr).toContain("Missing reference");
+  });
   it("validates native palettes and modes and fails when one mode has a broken alias", () => {
     const directory = mkdtempSync(join(tmpdir(), "native-validator-test-"));
     temporary.push(directory);

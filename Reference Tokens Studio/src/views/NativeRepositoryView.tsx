@@ -4,7 +4,15 @@ import { Button, Field, Modal, Select, TextArea, TextInput } from "../components
 import { downloadBlob } from "../lib/browser";
 import { diffFiles } from "../lib/diff";
 import { nativeThemeIssues } from "../lib/nativeDelivery";
-import { repositoryKey, type Release, type Review, type SyncConfig } from "../lib/sync/types";
+import {
+  repositoryKey,
+  storageFolder,
+  type Release,
+  type Review,
+  type SyncConfig,
+} from "../lib/sync/types";
+import { GitLabSetupFields } from "../components/GitLabSetupFields";
+import { gitLabSetupConfig, gitLabSetupFromConfig } from "../lib/sync/gitlabSetup";
 import { createZip } from "../lib/zip";
 import { cn } from "../lib/tokens";
 import { NativeTokens } from "./NativeTokens";
@@ -25,15 +33,21 @@ function ConnectionForm({
   onConnect: (config: SyncConfig, token: string) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [settings, setSettings] = useState(config);
+  const [settings, setSettings] = useState(() => gitLabSetupFromConfig(config));
+  const [problem, setProblem] = useState("");
   const [token, setToken] = useState("");
-  const update = (patch: Partial<SyncConfig>) => setSettings({ ...settings, ...patch });
   async function connect() {
-    if (await onConnect(settings, token)) {
-      setToken("");
-      onClose();
+    setProblem("");
+    try {
+      if (await onConnect(gitLabSetupConfig(settings), token)) {
+        setToken("");
+        onClose();
+      }
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not connect.");
     }
   }
+
   return (
     <Modal
       open
@@ -52,50 +66,17 @@ function ConnectionForm({
       }
     >
       <div className="space-y-4">
-        {error && (
-          <p role="alert" className="text-sm text-red-300">
-            {error}
+        {(problem || error) && (
+          <p role="alert" className="text-sm text-danger">
+            {problem || error}
           </p>
         )}
-        <p className="text-sm text-fg-muted">
-          Connect to GitLab.com or your self-hosted GitLab instance.
-        </p>
-        <Field label="GitLab API URL">
-          <TextInput value={settings.apiUrl} onChange={(e) => update({ apiUrl: e.target.value })} />
-        </Field>
-        <Field label="GitLab project">
-          <TextInput
-            placeholder="group/subgroup/design-tokens"
-            value={settings.repository}
-            onChange={(e) => update({ repository: e.target.value })}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Branch">
-            <TextInput
-              value={settings.branch}
-              onChange={(e) => update({ branch: e.target.value })}
-            />
-          </Field>
-          <Field label="Token folder">
-            <TextInput
-              value={settings.tokenPath}
-              onChange={(e) => update({ tokenPath: e.target.value })}
-            />
-          </Field>
-        </div>
-        <Field
-          label="Access token"
-          hint="Public repositories can be read without a token. Editing a remote branch requires repository write access. Your access token stays in memory for this connection."
-        >
-          <TextInput
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </Field>
+        <GitLabSetupFields
+          value={settings}
+          onChange={setSettings}
+          token={token}
+          onTokenChange={setToken}
+        />
       </div>
     </Modal>
   );
@@ -150,14 +131,14 @@ function Changes({ repo }: { repo: Session }) {
       {otherTab && (
         <div
           role="alert"
-          className="rounded-lg border border-amber-500/30 p-3 text-sm text-amber-300"
+          className="rounded-lg border border-warning-line p-3 text-sm text-warning"
         >
           Another tab changed this draft. Download a backup, then pull latest to load the saved
           draft.
         </div>
       )}
       {conflicts.map((path) => (
-        <div key={path} className="rounded-lg border border-amber-500/30 p-4">
+        <div key={path} className="rounded-lg border border-warning-line p-4">
           <p className="break-all text-sm">{path} has both local and remote changes.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             {[
@@ -199,8 +180,8 @@ function Changes({ repo }: { repo: Session }) {
           className="overflow-hidden rounded-lg border border-line-strong"
         >
           <summary className="cursor-pointer break-all bg-sidebar px-3 py-2 text-sm">
-            {diff.path} <span className="ml-2 text-green-300">+{diff.additions}</span>{" "}
-            <span className="text-red-300">−{diff.deletions}</span>
+            {diff.path} <span className="ml-2 text-success">+{diff.additions}</span>{" "}
+            <span className="text-danger">−{diff.deletions}</span>
           </summary>
           <div className="max-h-96 overflow-auto font-mono text-xs">
             {diff.hunks.map((hunk, index) => (
@@ -211,8 +192,8 @@ function Changes({ repo }: { repo: Session }) {
                     key={n}
                     className={cn(
                       "min-w-max px-3 py-0.5",
-                      line.type === "add" && "bg-green-500/10 text-green-200",
-                      line.type === "del" && "bg-red-500/10 text-red-200",
+                      line.type === "add" && "bg-success-subtle text-success",
+                      line.type === "del" && "bg-danger-subtle text-danger",
                     )}
                   >
                     {line.type === "add" ? "+" : line.type === "del" ? "−" : " "} {line.text}
@@ -224,8 +205,8 @@ function Changes({ repo }: { repo: Session }) {
         </details>
       ))}
       {!!issues.length && (
-        <details open className="rounded-lg border border-amber-500/30 p-3">
-          <summary className="text-sm text-amber-300">
+        <details open className="rounded-lg border border-warning-line p-3">
+          <summary className="text-sm text-warning">
             {issues.length} issues across palette and mode combinations
           </summary>
           <ul className="mt-2 max-h-60 space-y-2 overflow-auto text-xs">
@@ -295,7 +276,7 @@ function Changes({ repo }: { repo: Session }) {
           {reviews.map((r) => (
             <a
               key={r.url}
-              className="block break-words text-sm text-pill-fg underline"
+              className="block break-words text-sm text-accent-fg underline"
               href={r.url}
               target="_blank"
               rel="noreferrer"
@@ -389,7 +370,7 @@ function Releases({ repo }: { repo: Session }) {
       {releases.map((release) => (
         <article key={release.tag} className="rounded-lg border border-line-strong p-4">
           <a
-            className="text-sm text-pill-fg underline"
+            className="text-sm text-accent-fg underline"
             href={release.url}
             target="_blank"
             rel="noreferrer"
@@ -499,9 +480,10 @@ export default function NativeRepositoryView() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="mr-auto min-w-0">
             <h1 className="break-all text-lg font-semibold">
-              {config.repository || "Connect your GitLab project"}
+              {config.name || config.repository || "Connect your GitLab project"}
             </h1>
             <p className="mt-1 text-xs text-fg-subtle">
+              {config.repository && config.repository + " · "}
               {config.tokenPath} · {config.branch}
               {repo.session && " · " + repo.session.remote.head.slice(0, 8)}
             </p>
@@ -574,7 +556,7 @@ export default function NativeRepositoryView() {
           </span>
         </div>
         {repo.error && (
-          <p role="alert" className="break-words text-sm text-red-300">
+          <p role="alert" className="break-words text-sm text-danger">
             {repo.error}
           </p>
         )}
@@ -584,7 +566,7 @@ export default function NativeRepositoryView() {
           </p>
         )}
         {repo.busy && (
-          <p role="status" className="text-sm text-pill-fg">
+          <p role="status" className="text-sm text-accent-fg">
             {repo.busy}…
           </p>
         )}
@@ -610,7 +592,7 @@ export default function NativeRepositoryView() {
             className={cn(
               "shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm",
               tab === id
-                ? "border-pill-fg text-fg"
+                ? "border-accent-fg text-fg"
                 : "border-transparent text-fg-subtle hover:text-fg",
             )}
           >
@@ -630,8 +612,9 @@ export default function NativeRepositoryView() {
             {tab === "tokens" && (
               <NativeTokens
                 files={repo.files}
-                folder={config.tokenPath}
+                folder={storageFolder(config)}
                 onSave={repo.save}
+                singleFile={config.storageMode === "file" ? config.tokenPath : undefined}
                 readOnly={repo.otherTab || !!repo.conflicts.length}
                 resolved={theme.resolved}
               />
@@ -640,7 +623,7 @@ export default function NativeRepositoryView() {
               <NativePreview
                 files={repo.files}
                 theme={theme}
-                folder={config.tokenPath}
+                folder={storageFolder(config)}
                 repoId={repositoryKey(config)}
                 revision={repo.session.remote.head + (repo.changed.length ? " (draft)" : "")}
               />
@@ -691,7 +674,7 @@ export default function NativeRepositoryView() {
           />
         </Field>
         {repo.error && (
-          <p role="alert" className="mt-3 text-sm text-red-300">
+          <p role="alert" className="mt-3 text-sm text-danger">
             {repo.error}
           </p>
         )}

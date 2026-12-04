@@ -5,6 +5,7 @@ import { cn } from "../lib/tokens";
 import { useStore } from "../state/store";
 import { SEMANTIC_SET, useUI, type NavState, type View } from "../state/ui";
 import { Avatar, Button, CountBadge, IconButton, MenuItem, Popover, TextInput } from "./ui";
+import { AppearanceControl } from "./AppearanceControl";
 
 const SECTION_LABELS: Record<View, string> = {
   repository: "Repository tokens",
@@ -41,7 +42,12 @@ function BranchSwitcher() {
   const { branch, remoteBranches, connected, busy, switchBranch } = useStore();
   const { toast, navigate } = useUI();
   if (!connected)
-    return <Button onClick={() => navigate({ view: "integrations" })}>Connect repository</Button>;
+    return (
+      <Button onClick={() => navigate({ view: "integrations" })}>
+        <span className="hidden sm:inline">Connect repository</span>
+        <span className="sm:hidden">Connect</span>
+      </Button>
+    );
   return (
     <label className="flex items-center gap-2 text-sm">
       <GitBranch size={15} />
@@ -100,7 +106,9 @@ export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
         className="flex min-w-0 items-center gap-2 text-sm text-fg-muted"
       >
         <span className="hidden truncate sm:inline">
-          {nav.view === "repository" ? "Tokens Platform" : state.settings.repository}
+          {nav.view === "repository"
+            ? "Tokens Platform"
+            : state.settings.sync?.name || state.settings.repository}
         </span>
         <span aria-hidden className="hidden text-fg-dim sm:inline">
           /
@@ -129,16 +137,19 @@ export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
           </>
         )}
       </nav>
-      {nav.view !== "repository" && (
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Avatar
-            initials={identity?.name.slice(0, 2).toUpperCase() ?? "YO"}
-            size={24}
-            className="hidden sm:inline-grid"
-          />
-          <BranchSwitcher />
-        </div>
-      )}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <AppearanceControl />
+        {nav.view !== "repository" && (
+          <>
+            <Avatar
+              initials={identity?.name.slice(0, 2).toUpperCase() ?? "YO"}
+              size={24}
+              className="max-sm:hidden"
+            />
+            <BranchSwitcher />
+          </>
+        )}
+      </div>
     </header>
   );
 }

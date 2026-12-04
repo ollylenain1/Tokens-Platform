@@ -67,7 +67,7 @@ export function TokenSetDialog({ set, onClose }: { set?: PrimitiveSet; onClose: 
           />
         </label>
         {name && problem && (
-          <p role="alert" className="text-sm text-red-300">
+          <p role="alert" className="text-sm text-danger">
             {problem}
           </p>
         )}

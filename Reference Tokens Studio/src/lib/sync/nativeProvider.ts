@@ -3,6 +3,7 @@ import { createProviderConnection } from "./provider";
 import {
   SyncError,
   validateBranch,
+  isStoragePath,
   type RemoteFile,
   type RemoteCommit,
   type SyncConfig,
@@ -63,7 +64,7 @@ export function createNativeProvider(
 
   function inScope(path: string) {
     return (
-      path.startsWith(folder + "/") &&
+      isStoragePath(config, path) &&
       !/[\\\x00-\x1f\x7f]/.test(path) &&
       path
         .split("/")
@@ -72,7 +73,11 @@ export function createNativeProvider(
   }
 
   function tokenPath(path: string) {
-    return inScope(path) && /\.json$/i.test(path) && path !== folder + "/" + WORKSPACE_FILE;
+    return (
+      inScope(path) &&
+      /\.json$/i.test(path) &&
+      (config.storageMode === "file" || path !== folder + "/" + WORKSPACE_FILE)
+    );
   }
 
   async function read(branch = config.branch, cached?: NativeSnapshot): Promise<NativeSnapshot> {
@@ -88,6 +93,16 @@ export function createNativeProvider(
   }
 
   async function readAt(sha: string): Promise<NativeSnapshot> {
+    if (config.storageMode === "file") {
+      const source = await file(config.tokenPath, sha);
+      if (source && !source.revision)
+        throw new SyncError("The token file has no revision. Pull again before editing.");
+      return {
+        head: sha,
+        files: source ? { [config.tokenPath]: source.content } : {},
+        revisions: source ? { [config.tokenPath]: source.revision } : {},
+      };
+    }
     const entries: Entry[] = await pages(
       root + "/repository/tree?path=" + enc(folder) + "&ref=" + enc(sha) + "&recursive=true",
     );
@@ -140,7 +155,7 @@ export function createNativeProvider(
     const occupied = new Set(base.occupiedPaths);
     for (const path of paths) {
       if (!tokenPath(path))
-        throw new SyncError("Token files must be JSON files inside the selected token folder.");
+        throw new SyncError("Token files must be JSON files within the selected storage location.");
       const parts = path.split("/");
       for (let count = 1; count <= parts.length; count++) {
         const ancestor = parts.slice(0, count).join("/");

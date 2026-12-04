@@ -5,7 +5,7 @@ import { GitBranch, Download, Upload, ExternalLink } from "lucide-react";
 import { useStore } from "../state/store";
 import { useUI } from "../state/ui";
 import { Button, Field, TextInput, TextArea, Modal } from "../components/ui";
-import { syncFiles } from "../lib/sync/document";
+import { syncFiles, configuredSyncFiles } from "../lib/sync/document";
 import { diffFiles } from "../lib/diff";
 import type { ConflictChoices } from "../lib/sync/merge";
 
@@ -41,7 +41,11 @@ export function BranchesView() {
   }, [nav.intent]);
   useEffect(() => setChoices({}), [s.pending]);
   const files = (data: typeof s.data) =>
-    Object.entries(syncFiles(data, s.state.settings.tokenPath)).map(([path, content]) => ({
+    Object.entries(
+      s.state.settings.sync
+        ? configuredSyncFiles(data, s.state.settings.sync)
+        : syncFiles(data, s.state.settings.tokenPath),
+    ).map(([path, content]) => ({
       path,
       content,
     }));
@@ -79,9 +83,9 @@ export function BranchesView() {
           </div>
         )}
         {s.needsInitialise && (
-          <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
-            This repository folder has no token workspace. The first push will create the files
-            shown below. Import your tokens or customise the sample before initialising.
+          <p className="rounded-lg border border-warning-line bg-warning-subtle p-4 text-sm">
+            This storage location has no token workspace. The first push will create the files shown
+            below. Import your tokens or customise the sample before initialising.
           </p>
         )}
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Repository views">
@@ -102,7 +106,7 @@ export function BranchesView() {
           ))}
         </div>
         {s.pending && (
-          <section className="space-y-4 rounded-xl border border-amber-500/40 p-5">
+          <section className="space-y-4 rounded-xl border border-warning-line p-5">
             <h2 className="text-lg font-medium">
               Resolve {s.pending.conflicts.length} conflicting changes
             </h2>
@@ -122,7 +126,7 @@ export function BranchesView() {
                   {(["local", "remote"] as const).map((side) => (
                     <label
                       key={side}
-                      className="flex cursor-pointer gap-2 rounded-md bg-white/5 p-3"
+                      className="flex cursor-pointer gap-2 rounded-md bg-hover p-3"
                     >
                       <input
                         type="radio"
@@ -171,15 +175,15 @@ export function BranchesView() {
                 )}
                 {s.changes.map((c) => (
                   <div key={c.key} className="rounded-lg border border-line p-3 text-sm">
-                    <span className="mr-2 text-pill-fg">{c.kind}</span>
+                    <span className="mr-2 text-accent-fg">{c.kind}</span>
                     <strong>{c.title}</strong>
                     <p className="mt-1 text-fg-subtle">
                       {c.subject} · {c.impact}
                     </p>
                     <p className="mt-2 break-all font-mono text-xs">
-                      <span className="text-red-300">{c.before}</span>
+                      <span className="text-danger">{c.before}</span>
                       {c.before && c.after ? " → " : ""}
-                      <span className="text-emerald-300">{c.after}</span>
+                      <span className="text-success">{c.after}</span>
                     </p>
                   </div>
                 ))}
@@ -189,8 +193,8 @@ export function BranchesView() {
                     className="overflow-hidden rounded-lg border border-line"
                   >
                     <summary className="cursor-pointer break-all p-3 font-mono text-sm">
-                      {file.path} <span className="text-emerald-300">+{file.additions}</span>{" "}
-                      <span className="text-red-300">−{file.deletions}</span>
+                      {file.path} <span className="text-success">+{file.additions}</span>{" "}
+                      <span className="text-danger">−{file.deletions}</span>
                     </summary>
                     <pre className="max-h-96 overflow-auto border-t border-line p-3 text-xs">
                       {file.hunks.map((h, i) => (
@@ -200,9 +204,9 @@ export function BranchesView() {
                               key={j}
                               className={
                                 l.type === "add"
-                                  ? "text-emerald-300"
+                                  ? "text-success"
                                   : l.type === "del"
-                                    ? "text-red-300"
+                                    ? "text-danger"
                                     : "text-fg-subtle"
                               }
                             >
@@ -227,7 +231,7 @@ export function BranchesView() {
                     />
                   </Field>
                   {s.issues.length > 0 && (
-                    <p className="text-sm text-amber-300">
+                    <p className="text-sm text-warning">
                       {s.issues.length} validation issues. You can save work in progress; fix these
                       before releasing.
                     </p>

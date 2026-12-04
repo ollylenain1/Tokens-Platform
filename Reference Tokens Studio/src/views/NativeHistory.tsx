@@ -47,7 +47,7 @@ export function NativeHistory({ repo }: { repo: ReturnType<typeof useNativeSessi
               href={commit.url}
               target="_blank"
               rel="noreferrer"
-              className="break-words text-sm text-pill-fg underline"
+              className="break-words text-sm text-accent-fg underline"
             >
               {commit.message.split("\n")[0]}
             </a>

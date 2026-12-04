@@ -17,11 +17,11 @@ import { EmptyState, Segmented } from "../components/ui";
 
 const KINDS: Record<ActivityKind, { label: string; icon: LucideIcon; className: string }> = {
   edit: { label: "Edits", icon: Pencil, className: "text-fg-muted" },
-  commit: { label: "Commits", icon: GitCommitHorizontal, className: "text-sky-300" },
-  pull: { label: "Pulls", icon: ArrowDownToLine, className: "text-pill-fg" },
-  publish: { label: "Publishes", icon: Upload, className: "text-emerald-300" },
-  export: { label: "Exports", icon: Download, className: "text-amber-200" },
-  branch: { label: "Branches", icon: GitBranch, className: "text-sky-300" },
+  commit: { label: "Commits", icon: GitCommitHorizontal, className: "text-info" },
+  pull: { label: "Pulls", icon: ArrowDownToLine, className: "text-accent-fg" },
+  publish: { label: "Publishes", icon: Upload, className: "text-success" },
+  export: { label: "Exports", icon: Download, className: "text-warning" },
+  branch: { label: "Branches", icon: GitBranch, className: "text-info" },
   settings: { label: "Settings", icon: Settings2, className: "text-fg-muted" },
 };
 
@@ -98,7 +98,7 @@ export function ActivityView() {
                 className={cn(
                   "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[13px] transition-colors",
                   active
-                    ? "border-[#3a3a3a] bg-active text-fg"
+                    ? "border-line-hover bg-active text-fg"
                     : "border-line-strong text-fg-subtle hover:text-fg",
                 )}
               >

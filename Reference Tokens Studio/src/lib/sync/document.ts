@@ -149,3 +149,13 @@ export function syncFiles(data: ProjectData, folder: string): Record<string, str
   }
   return files;
 }
+
+/** Match the review diff and commit contents to the configured storage layout. */
+export function configuredSyncFiles(
+  data: ProjectData,
+  config: import("./types").SyncConfig,
+): Record<string, string> {
+  return config.storageMode === "file"
+    ? { [config.tokenPath]: encodeWorkspace(data) }
+    : syncFiles(data, config.tokenPath);
+}

@@ -399,7 +399,7 @@ export function TokensView() {
                   trailing={
                     count ? (
                       <span
-                        className="size-1.5 shrink-0 rounded-full bg-red-400"
+                        className="size-1.5 shrink-0 rounded-full bg-danger"
                         title={pluralize(count, "issue")}
                       />
                     ) : (
@@ -418,7 +418,7 @@ export function TokensView() {
               onClick={() => selectSet(SEMANTIC_SET)}
               trailing={
                 setIssueCount(SEMANTIC_SET) ? (
-                  <span className="size-1.5 shrink-0 rounded-full bg-red-400" />
+                  <span className="size-1.5 shrink-0 rounded-full bg-danger" />
                 ) : (
                   <span className="text-xs tabular-nums text-fg-dim">{data.semantic.length}</span>
                 )
@@ -620,8 +620,8 @@ export function TokensView() {
                           const isSelected = token.id === selectedId;
                           const issue = tokenIssues.get(token.id);
                           const cellBg = isSelected
-                            ? "bg-[#17161f]"
-                            : "bg-canvas group-hover:bg-[#131212]";
+                            ? "bg-selected"
+                            : "bg-canvas group-hover:bg-hover";
                           const cell = cn("h-10 border-b border-l border-line px-3", cellBg);
                           return (
                             <tr
@@ -635,14 +635,14 @@ export function TokensView() {
                                 className={cn(
                                   "sticky left-0 z-10 h-10 border-b border-line px-3",
                                   isSelected
-                                    ? "bg-[#17161f]"
-                                    : "bg-sunken group-hover:bg-[#0b0b0b]",
+                                    ? "bg-selected"
+                                    : "bg-sunken group-hover:bg-hover",
                                 )}
                               >
                                 {isSelected && (
                                   <span
                                     aria-hidden
-                                    className="absolute inset-y-0 left-0 w-0.5 bg-pill-fg"
+                                    className="absolute inset-y-0 left-0 w-0.5 bg-accent-fg"
                                   />
                                 )}
                                 <div className="flex min-w-0 items-center gap-2">
@@ -659,7 +659,7 @@ export function TokensView() {
                                   </button>
                                   {token.deprecated !== undefined && token.deprecated !== false && (
                                     <span
-                                      className="text-xs text-amber-300"
+                                      className="text-xs text-warning"
                                       title={
                                         typeof token.deprecated === "string" ? token.deprecated : ""
                                       }
@@ -668,7 +668,7 @@ export function TokensView() {
                                     </span>
                                   )}
                                   {issue && (
-                                    <span title={issue.message} className="shrink-0 text-red-300">
+                                    <span title={issue.message} className="shrink-0 text-danger">
                                       <TriangleAlert
                                         size={14}
                                         aria-label={ISSUE_LABELS[issue.kind]}
@@ -810,11 +810,11 @@ export function TokensView() {
 }
 
 function ResolvedValue({ raw, resolution }: { raw: string; resolution: Resolution }) {
-  if (!raw) return <span className="text-[13px] text-red-300/80">Not mapped</span>;
+  if (!raw) return <span className="text-[13px] text-danger">Not mapped</span>;
   if (resolution.error) {
     return (
       <span
-        className="flex min-w-0 items-center gap-1.5 text-[13px] text-red-300"
+        className="flex min-w-0 items-center gap-1.5 text-[13px] text-danger"
         title={resolution.error.message}
       >
         <TriangleAlert size={14} className="shrink-0" />
@@ -889,11 +889,11 @@ function PrimitiveValueCell({
           }}
           className={cn(
             "h-7 w-full rounded-md border bg-sunken px-2 font-mono text-[13px] text-fg outline-none focus-visible:outline-none",
-            error ? "border-red-500/60" : "border-[#55528a]",
+            error ? "border-danger-line" : "border-focus",
           )}
         />
         {error && (
-          <span className="absolute left-2 top-full z-30 mt-0.5 rounded-md border border-red-500/30 bg-[#241414] px-2 py-1 text-xs text-red-200 shadow-lg">
+          <span className="absolute left-2 top-full z-30 mt-0.5 rounded-md border border-danger-line bg-danger-subtle px-2 py-1 text-xs text-danger shadow-popover">
             {error}
           </span>
         )}
@@ -910,10 +910,10 @@ function PrimitiveValueCell({
         if (raw === null) onOpen();
         else setDraft(raw);
       }}
-      className="flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:bg-white/[0.04]"
+      className="flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:bg-hover"
     >
       {resolution.error ? (
-        <TriangleAlert size={15} className="shrink-0 text-red-300" />
+        <TriangleAlert size={15} className="shrink-0 text-danger" />
       ) : (
         <ValuePreview type={resolution.type} value={resolution.value} />
       )}
@@ -952,12 +952,12 @@ function InspectorShell({
     <>
       <div
         aria-hidden
-        className="fixed inset-0 z-30 bg-black/50 animate-fade xl:hidden"
+        className="fixed inset-0 z-30 bg-overlay animate-fade xl:hidden"
         onClick={onClose}
       />
       <aside
         aria-label="Token inspector"
-        className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[380px] flex-col border-l border-line bg-sidebar shadow-[-16px_0_48px_rgba(0,0,0,0.45)] animate-drawer-right xl:static xl:z-auto xl:w-[340px] xl:max-w-none xl:shrink-0 xl:animate-none xl:shadow-none"
+        className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[380px] flex-col border-l border-line bg-sidebar shadow-drawer animate-drawer-right xl:static xl:z-auto xl:w-[340px] xl:max-w-none xl:shrink-0 xl:animate-none xl:shadow-none"
       >
         <div className="flex h-[54px] shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
           <div className="min-w-0 flex-1 leading-tight">
@@ -999,7 +999,7 @@ function FormRow({
       </label>
       {children}
       {error ? (
-        <p className="mt-1.5 text-xs leading-relaxed text-red-300">{error}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-danger">{error}</p>
       ) : hint ? (
         <div className="mt-1.5 text-xs leading-relaxed text-fg-subtle">{hint}</div>
       ) : null}
@@ -1012,7 +1012,7 @@ function ColorWell({ color, onPick }: { color: string | null; onPick: (hex: stri
   return (
     <label
       title="Pick a color"
-      className="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-line-strong bg-sunken transition-colors hover:border-[#3a3a3a]"
+      className="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-line-strong bg-sunken transition-colors hover:border-line-hover"
     >
       <Swatch color={valid ? color : "transparent"} size={16} />
       <input
@@ -1053,7 +1053,7 @@ function ReferenceSuggestions({
           role="option"
           aria-selected={false}
           onClick={() => onPick(`{${candidate.path}}`)}
-          className="flex h-7 w-full items-center rounded-md px-2 text-left font-mono text-xs text-fg-muted hover:bg-white/[0.06] hover:text-fg"
+          className="flex h-7 w-full items-center rounded-md px-2 text-left font-mono text-xs text-fg-muted hover:bg-hover hover:text-fg"
         >
           {candidate.path}
         </button>
@@ -1092,7 +1092,7 @@ function UsageList({ usages, emptyText }: { usages: Usage[]; emptyText: string }
                         })
                       : navigate({ tokenId: usage.tokenId })
                   }
-                  className="flex h-9 w-full items-center gap-2 px-2.5 text-left transition-colors hover:bg-white/[0.03]"
+                  className="flex h-9 w-full items-center gap-2 px-2.5 text-left transition-colors hover:bg-hover"
                 >
                   {brand ? (
                     <span
@@ -1164,7 +1164,7 @@ function DeleteDialog({
     >
       {usages.length ? (
         <div className="space-y-3">
-          <div className="flex gap-2.5 rounded-lg border border-red-500/30 bg-red-500/[0.06] p-3 text-[13px] leading-relaxed text-red-200">
+          <div className="flex gap-2.5 rounded-lg border border-danger-line bg-danger-subtle p-3 text-[13px] leading-relaxed text-danger">
             <TriangleAlert size={16} className="mt-0.5 shrink-0" />
             <span>
               {pluralize(usages.length, "reference")} will break. They’re flagged as missing and
@@ -1358,7 +1358,7 @@ function PrimitiveInspector({
             <IconButton
               label="Delete token"
               onClick={() => setConfirmDelete(true)}
-              className="hover:text-red-300"
+              className="hover:text-danger"
             >
               <Trash2 size={15} />
             </IconButton>
@@ -1483,7 +1483,7 @@ function PrimitiveInspector({
               ))}
             </div>
             {valueError || preview.error ? (
-              <p className="mt-1.5 text-xs leading-relaxed text-red-300">
+              <p className="mt-1.5 text-xs leading-relaxed text-danger">
                 {valueError ?? preview.error?.message}
               </p>
             ) : (
@@ -1532,12 +1532,12 @@ function PrimitiveInspector({
               onPick={setValue}
             />
             {valueError && (submitted || (value as string).trim()) ? (
-              <p className="mt-1.5 text-xs leading-relaxed text-red-300">{valueError}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-danger">{valueError}</p>
             ) : isReference((value as string).trim()) ? (
               <div className="mt-2 rounded-lg border border-line bg-sunken px-2.5 py-2">
                 <ResolutionChain resolution={preview} />
                 {preview.error && (
-                  <p className="mt-1 text-xs leading-relaxed text-red-300">
+                  <p className="mt-1 text-xs leading-relaxed text-danger">
                     {preview.error.message}
                   </p>
                 )}
@@ -1707,7 +1707,7 @@ function SemanticInspector({
             <IconButton
               label="Delete token"
               onClick={() => setConfirmDelete(true)}
-              className="hover:text-red-300"
+              className="hover:text-danger"
             >
               <Trash2 size={15} />
             </IconButton>
@@ -1830,7 +1830,7 @@ function SemanticInspector({
                 </div>
                 {raw && <ResolutionChain resolution={resolution} className="mt-1.5" />}
                 {resolution.error && raw && (
-                  <p className="mt-1 text-xs leading-relaxed text-red-300">
+                  <p className="mt-1 text-xs leading-relaxed text-danger">
                     {resolution.error.message}
                   </p>
                 )}

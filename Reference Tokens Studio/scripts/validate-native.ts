@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { nativeCodeExport, nativeThemeFiles, nativeThemeOptions } from "../src/lib/nativeDelivery";
 import { listNativeTokens, type NativeFiles } from "../src/lib/nativeDtcg";
 
@@ -15,6 +15,17 @@ export function validateNativeDirectory(directory: string, layers: string[]) {
     }
   }
   scan("");
+  return validateNativeFiles(files, layers);
+}
+
+export function validateNativeFile(path: string) {
+  const files = { [basename(path)]: readFileSync(path, "utf8") };
+  if (!listNativeTokens(files).length)
+    throw new Error("Unsupported workspace format or empty native DTCG document.");
+  return validateNativeFiles(files, Object.keys(files));
+}
+
+function validateNativeFiles(files: NativeFiles, layers: string[]) {
   const count = listNativeTokens(files).length;
   if (!count) throw new Error("The token directory has no DTCG tokens.");
   let total = 0;

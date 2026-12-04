@@ -2,11 +2,15 @@ import type { ProjectData } from "../types";
 
 export interface SyncConfig {
   provider: "gitlab";
+  /** Display name only; renaming a connection does not move its drafts. */
+  name?: string;
   /** HTTPS API root: gitlab.com/api/v4, or a self-hosted equivalent. */
   apiUrl: string;
   repository: string;
   branch: string;
   tokenPath: string;
+  /** Omitted on saved connections created before single-file sync. */
+  storageMode?: "file" | "folder";
 }
 export interface RemoteIdentity {
   name: string;
@@ -75,6 +79,8 @@ export class SyncError extends Error {
 export function validateConfig(config: SyncConfig): SyncConfig {
   if (!config || config.provider !== "gitlab")
     throw new Error("Only GitLab sync is supported. Configure a GitLab project to connect.");
+  if (config.name !== undefined && typeof config.name !== "string")
+    throw new Error("The connection name must be text.");
   const url = new URL(config.apiUrl);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
     throw new Error("Use an HTTPS API URL without credentials, a query or fragment.");
@@ -93,7 +99,13 @@ export function validateConfig(config: SyncConfig): SyncConfig {
     tokenPath.startsWith("/") ||
     tokenPath.split("/").some((p) => !p || p === "." || p === ".." || p.startsWith("."))
   )
-    throw new Error("Use a token folder such as tokens, without hidden or relative path segments.");
+    throw new Error(
+      "Use a repository-relative file or folder path without hidden or relative path segments.",
+    );
+  if (config.storageMode !== undefined && !["file", "folder"].includes(config.storageMode))
+    throw new Error("Choose a file or folder storage location.");
+  if (config.storageMode === "file" && !/\.json$/i.test(tokenPath))
+    throw new Error("A token file path must end in .json.");
   validateBranch(config.branch);
   return { ...config, apiUrl: url.toString().replace(/\/$/, ""), repository, tokenPath };
 }
@@ -112,5 +124,19 @@ export function validateBranch(branch: string) {
     throw new Error("Use a valid Git branch name, for example feature/new-colours.");
 }
 export function repositoryKey(config: SyncConfig): string {
-  return JSON.stringify([config.provider, config.apiUrl, config.repository, config.tokenPath]);
+  const parts = [config.provider, config.apiUrl, config.repository, config.tokenPath];
+  if (config.storageMode === "file") parts.push("file");
+  return JSON.stringify(parts);
+}
+
+export function isStoragePath(config: SyncConfig, path: string): boolean {
+  return config.storageMode === "file"
+    ? path === config.tokenPath
+    : path.startsWith(config.tokenPath + "/");
+}
+
+export function storageFolder(config: SyncConfig): string {
+  return config.storageMode === "file"
+    ? config.tokenPath.split("/").slice(0, -1).join("/")
+    : config.tokenPath;
 }

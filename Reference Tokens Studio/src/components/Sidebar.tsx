@@ -89,20 +89,20 @@ export function Sidebar({
         className={cn(
           "relative flex h-8 w-full items-center gap-2.5 rounded-md text-sm transition-colors",
           collapsed ? "justify-center" : "px-2.5",
-          active ? "bg-active text-fg" : "text-fg-nav hover:bg-white/[0.04] hover:text-fg",
+          active ? "bg-active text-fg" : "text-fg-nav hover:bg-hover hover:text-fg",
         )}
       >
         <Icon size={16} strokeWidth={1.75} className={active ? "text-fg" : "text-fg-muted"} />
         {!collapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
         {!collapsed && info && <CountBadge tone={info.tone}>{info.content}</CountBadge>}
         {!collapsed && item.view === "branches" && incoming > 0 && (
-          <span className="size-1.5 rounded-full bg-pill-fg" title={`${incoming} incoming`} />
+          <span className="size-1.5 rounded-full bg-accent-fg" title={`${incoming} incoming`} />
         )}
         {collapsed && (info || (item.view === "branches" && incoming > 0)) && (
           <span
             className={cn(
               "absolute right-2 top-1.5 size-1.5 rounded-full",
-              info?.tone === "danger" ? "bg-red-400" : "bg-pill-fg",
+              info?.tone === "danger" ? "bg-danger" : "bg-accent-fg",
             )}
           />
         )}
@@ -125,7 +125,7 @@ export function Sidebar({
         )}
       >
         {(!collapsed || !showToggle) && (
-          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[#1f1c33] text-pill-fg">
+          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-subtle text-accent-fg">
             <Layers size={14} strokeWidth={2} />
           </span>
         )}
@@ -148,7 +148,7 @@ export function Sidebar({
           onClick={onOpenPalette}
           title={`Quick actions (${MOD_KEY}K)`}
           className={cn(
-            "flex h-[30px] w-full items-center gap-2 rounded-lg border border-[#252525] text-sm text-fg-muted transition-colors hover:border-line-strong hover:text-fg",
+            "flex h-[30px] w-full items-center gap-2 rounded-lg border border-line-strong text-sm text-fg-muted transition-colors hover:border-line-strong hover:text-fg",
             collapsed ? "justify-center" : "px-2",
           )}
         >
@@ -168,13 +168,13 @@ export function Sidebar({
       <nav className="mt-3 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
         {renderItem(NAV_ITEMS[0])}
         {!collapsed && (
-          <div className="px-2.5 pb-1 pt-5 text-[11px] uppercase tracking-[0.06em] text-[#c3c8d2]">
+          <div className="px-2.5 pb-1 pt-5 text-[11px] uppercase tracking-[0.06em] text-fg-muted">
             Workspace editor
           </div>
         )}
         {NAV_ITEMS.slice(1).map(renderItem)}
         {!collapsed ? (
-          <div className="px-2.5 pb-1 pt-5 text-[11px] uppercase tracking-[0.06em] text-[#c3c8d2]">
+          <div className="px-2.5 pb-1 pt-5 text-[11px] uppercase tracking-[0.06em] text-fg-muted">
             Settings
           </div>
         ) : (
@@ -188,11 +188,13 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => go("branches")}
-            className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-left transition-colors hover:bg-white/[0.02]"
+            className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-left transition-colors hover:bg-hover"
           >
             <div className="flex items-center gap-2 text-[13px] text-fg">
               <GitMerge size={14} className="shrink-0 text-fg-muted" />
-              <span className="truncate">{state.settings.repository}</span>
+              <span className="truncate">
+                {state.settings.sync?.name || state.settings.repository}
+              </span>
             </div>
             <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-fg-subtle">
               <span className="flex min-w-0 items-center gap-1.5">
@@ -204,7 +206,7 @@ export function Sidebar({
                   "shrink-0",
                   (incoming > 0 || changes.length > 0) &&
                     state.settings.gitlabConnected &&
-                    "text-pill-fg",
+                    "text-accent-fg",
                 )}
               >
                 {syncStatus}

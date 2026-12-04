@@ -70,7 +70,7 @@ function ComponentPreview({ files, layers }: { files: NativeFiles; layers: strin
       return { style: {}, error: error instanceof Error ? error.message : "Preview unavailable." };
     }
   }, [files, layers]);
-  if (example.error) return <p className="text-sm text-amber-300">{example.error}</p>;
+  if (example.error) return <p className="text-sm text-warning">{example.error}</p>;
   return (
     <div
       style={example.style as CSSProperties}
@@ -171,7 +171,8 @@ export function NativePreview({
   const [showLayers, setShowLayers] = useState(false);
   const [problem, setProblem] = useState("");
   const [skipped, setSkipped] = useState<string[]>([]);
-  const name = (p: string) => p.slice(folder.length + 1);
+  const name = (p: string) =>
+    folder && p.startsWith(folder + "/") ? p.slice(folder.length + 1) : p;
   function download(kind: "code" | "figma") {
     try {
       setProblem("");
@@ -300,7 +301,7 @@ export function NativePreview({
         </div>
       )}
       {problem && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-danger">
           {problem}
         </p>
       )}
@@ -322,8 +323,8 @@ export function NativePreview({
         </details>
       )}
       {!!preview.issues.length && (
-        <details open className="rounded-lg border border-amber-500/30 p-3">
-          <summary className="cursor-pointer text-sm text-amber-300">
+        <details open className="rounded-lg border border-warning-line p-3">
+          <summary className="cursor-pointer text-sm text-warning">
             {preview.issues.length} theme issues
           </summary>
           <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-xs">

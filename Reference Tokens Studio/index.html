@@ -4,8 +4,28 @@
     <!-- figma:head-start -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Apply the saved preference before CSS paints; storage may be blocked.
+      (() => {
+        let preference = "system";
+        try {
+          preference = localStorage.getItem("tokens-platform.appearance");
+        } catch {}
+        const appearance =
+          preference === "light" || preference === "dark"
+            ? preference
+            : matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        document.documentElement.dataset.appearance = appearance;
+        document.documentElement.style.colorScheme = appearance;
+      })();
+    </script>
     <title>Tokens Platform</title>
-    <meta name="description" content="Create, review and publish design tokens from your team's GitLab repository." />
+    <meta
+      name="description"
+      content="Create, review and publish design tokens from your team's GitLab repository."
+    />
     <!-- figma:head-end -->
   </head>
   <body>

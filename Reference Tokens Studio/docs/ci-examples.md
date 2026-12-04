@@ -16,5 +16,5 @@ validate_tokens:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 ```
 
-For a versioned workspace, pass `tokens/workspace.json --check-generated` as the command arguments. A repository administrator can require the successful validation job and the team's normal review approval in the provider's branch rules.
+For a single native token file, replace `dtcg-tokens` with its path, such as `tokens.json`. For a versioned workspace in folder mode, pass `tokens/workspace.json --check-generated`; for a single workspace file, pass that file path without `--check-generated`. A repository administrator can require the successful validation job and the team's normal review approval in the provider's branch rules.
 

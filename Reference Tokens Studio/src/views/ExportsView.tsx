@@ -133,7 +133,7 @@ export function ExportsView() {
             </section>
           )}
           {figma.excluded.length > 0 && target === "figma" && (
-            <section className="rounded-lg border border-amber-500/30 p-3">
+            <section className="rounded-lg border border-warning-line p-3">
               <h3 className="flex items-center gap-2 text-sm">
                 <TriangleAlert size={15} />
                 {figma.excluded.length} unsupported variables
@@ -149,12 +149,12 @@ export function ExportsView() {
             </section>
           )}
           {output.error && (
-            <p role="alert" className="text-sm text-red-300">
+            <p role="alert" className="text-sm text-danger">
               {output.error}
             </p>
           )}
           {issues.slice(0, 12).map((i) => (
-            <p key={i.key} className="text-xs text-amber-300">
+            <p key={i.key} className="text-xs text-warning">
               {i.path}: {i.message}
             </p>
           ))}

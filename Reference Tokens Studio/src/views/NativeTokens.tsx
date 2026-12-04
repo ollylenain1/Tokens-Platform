@@ -197,7 +197,7 @@ export function NativeTokenTable({
             {filtered.slice(first, first + pageSize).map((token) => {
               const match = resolved?.get(token.path);
               return (
-                <tr key={tokenKey(token)} className="border-t border-line hover:bg-white/[0.025]">
+                <tr key={tokenKey(token)} className="border-t border-line hover:bg-hover">
                   {onBulk && (
                     <td className="px-3 py-2">
                       <input
@@ -216,7 +216,7 @@ export function NativeTokenTable({
                   <td className="px-3 py-2">
                     {onSelect ? (
                       <button
-                        className="block w-full truncate text-left font-mono text-[13px] text-pill-fg hover:underline"
+                        className="block w-full truncate text-left font-mono text-[13px] text-accent-fg hover:underline"
                         title={token.path}
                         onClick={() => onSelect(token)}
                       >
@@ -229,7 +229,7 @@ export function NativeTokenTable({
                     )}
                     {!!token.deprecated && (
                       <span
-                        className="mt-1 block text-[11px] text-amber-300"
+                        className="mt-1 block text-[11px] text-warning"
                         title={typeof token.deprecated === "string" ? token.deprecated : undefined}
                       >
                         Deprecated
@@ -320,7 +320,7 @@ export function NativeTokenTable({
           </Field>
         )}
         {bulkError && (
-          <p role="alert" className="mt-3 text-sm text-red-300">
+          <p role="alert" className="mt-3 text-sm text-danger">
             {bulkError}
           </p>
         )}
@@ -475,13 +475,13 @@ function TokenEditor({
           </Field>
         )}
         {confirmDelete && (
-          <p className="text-sm text-amber-300">
+          <p className="text-sm text-warning">
             This will remove {token?.path} from your draft. Check its references in the theme
             preview before committing.
           </p>
         )}
         {error && (
-          <p role="alert" className="text-sm text-red-300">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}
@@ -496,12 +496,14 @@ export function NativeTokens({
   onSave,
   readOnly,
   resolved,
+  singleFile,
 }: {
   files: NativeFiles;
   folder: string;
   onSave: (files: NativeFiles) => void;
   readOnly: boolean;
   resolved: Map<string, NativeToken>;
+  singleFile?: string;
 }) {
   const [selected, setSelected] = useState("");
   const [editor, setEditor] = useState<NativeToken | "new" | null>(null);
@@ -539,40 +541,52 @@ export function NativeTokens({
             {!file && <option value="">No files</option>}
             {paths.map((p) => (
               <option value={p} key={p}>
-                {p.slice(folder.length + 1)}
+                {folder && p.startsWith(folder + "/") ? p.slice(folder.length + 1) : p}
               </option>
             ))}
           </Select>
         </Field>
         <Button
-          disabled={readOnly}
+          disabled={readOnly || (!!singleFile && !!file)}
           onClick={() => {
+            if (singleFile) {
+              try {
+                onSave({ [singleFile]: "{}\n" });
+                setSelected(singleFile);
+                setError("");
+              } catch (e) {
+                setError(e instanceof Error ? e.message : "Could not create the token file.");
+              }
+              return;
+            }
             setError("");
             setNewPath("");
             setFileAction("create");
           }}
         >
           <FileJson size={14} />
-          New file
+          {singleFile ? "Create token file" : "New file"}
         </Button>
-        <Select
-          aria-label="Token file actions"
-          disabled={readOnly || !file}
-          value=""
-          onChange={(e) => {
-            const action = e.target.value as NativeFileAction;
-            if (!action) return;
-            setError("");
-            setFileAction(action);
-            const relative = file.slice(folder.length + 1);
-            setNewPath(action === "copy" ? relative.replace(/\.json$/i, "-copy.json") : relative);
-          }}
-        >
-          <option value="">File actions…</option>
-          <option value="copy">Copy file</option>
-          <option value="rename">Rename file</option>
-          <option value="delete">Delete file</option>
-        </Select>
+        {!singleFile && (
+          <Select
+            aria-label="Token file actions"
+            disabled={readOnly || !file}
+            value=""
+            onChange={(e) => {
+              const action = e.target.value as NativeFileAction;
+              if (!action) return;
+              setError("");
+              setFileAction(action);
+              const relative = file.slice(folder.length + 1);
+              setNewPath(action === "copy" ? relative.replace(/\.json$/i, "-copy.json") : relative);
+            }}
+          >
+            <option value="">File actions…</option>
+            <option value="copy">Copy file</option>
+            <option value="rename">Rename file</option>
+            <option value="delete">Delete file</option>
+          </Select>
+        )}
         <Button
           variant="primary"
           disabled={!file || !!listing.error || readOnly}
@@ -582,8 +596,13 @@ export function NativeTokens({
           New token
         </Button>
       </div>
+      {singleFile && error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
       {listing.error ? (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-danger">
           {listing.error}
         </p>
       ) : (
@@ -645,7 +664,7 @@ export function NativeTokens({
           </Field>
         )}
         {error && (
-          <p role="alert" className="mt-3 text-sm text-red-300">
+          <p role="alert" className="mt-3 text-sm text-danger">
             {error}
           </p>
         )}

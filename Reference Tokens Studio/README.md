@@ -17,19 +17,42 @@ The preview runs at `http://127.0.0.1:4173`. `npm run check` runs TypeScript che
 
 Deploy `dist/` to your team's HTTPS static hosting. The preview server is a development tool; the deployed app calls the selected provider directly and requires no application server. Do not add repository credentials to build environment variables or the static bundle.
 
+## Platform appearance
+
+Use the appearance icon in the top bar to select **Light**, **Dark**, or **System**. System is the default and follows device changes while the app is open. The choice is saved in this browser, applied before the first paint, and synchronized across open tabs. If browser storage is unavailable, switching still works for the current session and the control explains that it could not save the preference.
+
+The palettes live in `src/styles/tokens.css`. Components use semantic roles for surfaces, text, borders, actions, focus, selection, status, overlays and elevation. Change both palettes when adding a role; use utilities such as `bg-canvas`, `text-fg-muted`, `bg-selected`, `text-danger` and `shadow-dialog` instead of fixed colors. Shared controls in `src/components/ui.tsx` apply these roles consistently across the repository and workspace editors.
+
+Platform appearance is independent of the design tokens being authored. Token swatches, brand colors and component previews retain their selected token values. Shadow specimens use stable sample surfaces so the same shadow can be compared in either platform mode.
+
+Automated checks cover preference persistence, blocked storage, initial paint, system and cross-tab events, and palette parity. Contrast checks require 4.5:1 for the defined text/surface pairs and 3:1 for focus and control boundaries. This is targeted palette verification, not a full accessibility audit.
+
 ## Open the team repository
 
-The app supports GitLab.com and self-hosted GitLab. Choose **Connect GitLab**, enter your project path (for example `group/subgroup/design-tokens`), branch and token folder. The defaults are `main` and `dtcg-tokens`; the project is left empty until you configure it. Public projects can be read without a token. Source files are read at one immutable commit.
+The app supports GitLab.com and self-hosted GitLab. Both connection screens use the setup fields documented in the [Tokens Studio GitLab guide](https://docs.tokens.studio/token-storage/remote/sync-git-gitlab), in the same order:
+
+| Field | What to enter |
+| --- | --- |
+| Name | A nickname for this connection. |
+| Personal access token | A GitLab token with the `api` scope and suitable project permissions. Public native token repositories can be read without a token. |
+| Repository (owner/repo) | The project path, such as `group/subgroup/design-tokens`, without the host. |
+| Branch | The branch to read and commit to, usually `main`. |
+| Token storage location (file/folder path) | A folder such as `dtcg-tokens`, or a single JSON file such as `tokens.json`. |
+| Base URL (Optional) | Leave blank for GitLab.com, or enter a self-hosted hostname such as `gitlab.example.com`. HTTPS base URLs, including installation subpaths, are also accepted. |
+
+The app derives the API URL from the base URL. Names are saved with connection settings and shown in the connection header; renaming a connection does not change its draft identity. Access tokens stay in memory. Existing folder configurations continue to load their saved drafts. Source files are read at one immutable commit.
+
+A path ending in `.json` selects single-file sync. In **Repository tokens**, this edits one native DTCG document and restricts writes to that path; an absent file can be created as a local draft. Folder mode retains the existing multiple-file workflow. The setup alignment does not change token serialization or add support for Tokens Studio's combined token-set file format.
 
 Earlier connection settings for other providers are not reused or converted to a GitLab project. Their cached drafts remain in browser storage. No remote repository or token files are migrated by this change.
 
 In **Repository tokens**, choose a file and edit a token's JSON value, alias, description or path. Edits retain other JSON members and untouched files exactly. Unique paths have their references updated during rename. Paths shared by several source layers require checking their references in the theme preview. Rename metadata retains the original path for repeated Figma imports.
 
-Use **File actions** to copy, rename or remove a token file. Copies and renames preserve the file contents. Removing a source file is blocked when it introduces theme errors. Select rows to deprecate, reactivate or delete tokens together, and filter by lifecycle status. Deprecation reasons are stored in the original DTCG documents. **History** shows commits affecting the token folder, pinned to the loaded revision.
+In folder mode, use **File actions** to copy, rename or remove a token file. Copies and renames preserve the file contents. Removing a source file is blocked when it introduces theme errors. Select rows to deprecate, reactivate or delete tokens together, and filter by lifecycle status. Deprecation reasons are stored in the original DTCG documents. **History** shows commits affecting the configured file or folder, pinned to the loaded revision.
 
 Use **Theme preview** to choose a palette and mode, inspect resolved values, see components rendered with the generated CSS properties, or export CSS, TypeScript and Figma variables. The editor supports all 11 types present in this repository, including typography, layered shadows, cubic Bézier curves and relative letter spacing. Other JSON token types are preserved during editing and report an error if a CSS conversion is unavailable. JSON Pointer references and group inheritance through `$extends` report explicit validation errors.
 
-Use **Connect for editing** to enter a repository access token. Credentials stay in memory. Create a branch, edit tokens, review the file diff in **Changes & review**, commit and open a merge request. Every suggested palette/mode combination is checked before committing. Drafts are recovered per repository, folder and branch. Changes to the same source file by another author require an explicit conflict decision.
+Use **Connect for editing** to enter a repository access token. Credentials stay in memory. Create a branch, edit tokens, review the file diff in **Changes & review**, commit and open a merge request. Every suggested palette/mode combination is checked before committing. Drafts are recovered per repository, storage location and branch. Changes to the same source file by another author require an explicit conflict decision.
 
 The **Releases** tab creates tags on the reviewed default branch and can stage an earlier release as a new draft. Restore a release on a feature branch, then review and commit that draft.
 
@@ -42,15 +65,15 @@ Add the validation job from [docs/ci-examples.md](docs/ci-examples.md) to your G
 ## Connect a versioned workspace
 
 1. Create or select an existing repository with at least one commit, such as a README. The app does not create repositories.
-2. Open Integrations. Enter the GitLab project path, such as `group/subgroup/project`, the branch, and the token folder.
+2. Open Integrations and complete the six fields above. Choose a folder for a workspace plus derived files, or a `.json` path for a single workspace document.
 3. Enter a personal access token in the app. Use a GitLab token with API access and a project role that permits the intended operation. Provider protections still apply.
 4. Connect. This only reads the repository. If no workspace exists, edit or import tokens and use Branches → Initialise token workspace to create the reviewed files.
 
-The default API root is `https://gitlab.com/api/v4`. Self-hosted installations can use their HTTPS API root ending in `/api/v4`; they must permit authenticated browser requests from the app's origin. Credentials are kept in memory, sent only to the configured API root, and cleared when disconnected or the page closes. They are not stored in localStorage, exports, or repository files. Reconnect after reloading.
+The default API root is `https://gitlab.com/api/v4`. The optional Base URL field derives the matching `/api/v4` endpoint for a self-hosted installation; they must permit authenticated browser requests from the app's origin. Credentials are kept in memory, sent only to the configured API root, and cleared when disconnected or the page closes. They are not stored in localStorage, exports, or repository files. Reconnect after reloading.
 
 ## Versioned workspace file layout
 
-For the default `tokens` folder:
+In folder mode, the default `tokens` folder contains:
 
 ```text
 tokens/
@@ -63,6 +86,8 @@ tokens/
 ```
 
 Edit `workspace.json` when making changes directly in the repository. The other files are derived outputs. The app does not import edits made directly to generated files into the canonical document. Appearance overrides are stored in the workspace document; complete DTCG theme combinations are also available from Exports. A generation failure produces `generated/diagnostics.json` where possible and prevents a release.
+
+In single-file mode, only the selected JSON file is written, containing the versioned workspace document. CSS, TypeScript and DTCG outputs remain available as downloads. Use **Repository tokens** for native DTCG files; the workspace editor expects its versioned workspace format.
 
 Every push is a single GitLab commit. The app checks the branch head and sends file revision guards for updates and deletions. A stale branch must be pulled before pushing. The app never deletes unrelated repository files, and it refuses to initialise over colliding files outside an existing workspace.
 
@@ -98,6 +123,8 @@ For the selected repository's native files, run the bundled validator against it
 node dist-tools/validate-workspace.mjs /path/to/token-repo/dtcg-tokens
 ```
 
+For a single native DTCG document, pass its file path instead, for example `node dist-tools/validate-workspace.mjs /path/to/token-repo/tokens.json`. Only that file is read.
+
 The command checks every combination of `neutral/*.json` and `mode/*.json`, layered over the remaining source files. To validate a custom composition, append ordered file paths relative to that directory.
 
 ```sh
@@ -120,7 +147,7 @@ The command exits nonzero for malformed workspace data, reference/type errors, i
 
 ## Recovery and team pilot
 
-Unpushed drafts are cached separately by repository and token folder. Download a workspace backup before clearing browser data or moving devices. Storage failures are shown in the app. A detected concurrent browser-tab overwrite stops caching and asks you to download a backup; it does not overwrite the other tab's saved draft. Repository history is the durable record of shared changes; the Activity screen is a local session/draft log.
+Unpushed drafts are cached separately by repository, storage location and branch. Download a workspace backup before clearing browser data or moving devices. Storage failures are shown in the app. A detected concurrent browser-tab overwrite stops caching and asks you to download a backup; it does not overwrite the other tab's saved draft. Repository history is the durable record of shared changes; the Activity screen is a local session/draft log.
 
 Before wider rollout, verify the following with one real repository and one Figma pilot file:
 

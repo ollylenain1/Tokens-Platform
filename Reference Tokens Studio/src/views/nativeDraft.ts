@@ -1,4 +1,4 @@
-import { repositoryKey, type SyncConfig } from "../lib/sync/types";
+import { repositoryKey, isStoragePath, type SyncConfig } from "../lib/sync/types";
 
 type Files = Record<string, string>;
 export type FileEdits = Record<string, { from: string | null; to: string | null }>;
@@ -25,7 +25,7 @@ export function readEdits(raw: string | null, config: SyncConfig): FileEdits {
     Array.isArray(edits) ||
     !Object.entries(edits).every(
       ([path, edit]) =>
-        path.startsWith(config.tokenPath + "/") &&
+        isStoragePath(config, path) &&
         path.endsWith(".json") &&
         typeof edit === "object" &&
         edit &&

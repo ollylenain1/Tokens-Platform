@@ -12,6 +12,7 @@ import { IntegrationsView } from "./views/IntegrationsView";
 import { ThemesView } from "./views/ThemesView";
 import { TokensView } from "./views/TokensView";
 import NativeRepositoryView from "./views/NativeRepositoryView";
+import { AppearanceProvider } from "./state/appearance";
 
 const VIEWS: Record<Exclude<View, "repository">, ComponentType> = {
   tokens: TokensView,
@@ -75,10 +76,10 @@ function Shell() {
         <div className="fixed inset-0 z-50 flex">
           <div
             aria-hidden
-            className="absolute inset-0 bg-black/60 animate-fade"
+            className="absolute inset-0 bg-overlay animate-fade"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative h-full shadow-[16px_0_48px_rgba(0,0,0,0.5)] animate-drawer">
+          <div className="relative h-full shadow-drawer animate-drawer">
             <Sidebar
               collapsed={false}
               showToggle={false}
@@ -94,17 +95,17 @@ function Shell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenMenu={tablet ? undefined : () => setDrawerOpen(true)} />
         {ActiveView && storageError && (
-          <div role="alert" className="bg-red-500/10 p-3 text-sm text-red-300">
+          <div role="alert" className="bg-danger-subtle p-3 text-sm text-danger">
             {storageError}
           </div>
         )}
         {ActiveView && error && (
-          <div role="alert" className="bg-red-500/10 p-3 text-sm text-red-300">
+          <div role="alert" className="bg-danger-subtle p-3 text-sm text-danger">
             {error}
           </div>
         )}
         {ActiveView && pending && nav.view !== "branches" && (
-          <div className="bg-amber-500/10 p-3 text-sm">
+          <div className="bg-warning-subtle p-3 text-sm">
             Repository conflicts need your review.{" "}
             <button className="underline" onClick={() => navigate({ view: "branches" })}>
               Resolve conflicts
@@ -115,7 +116,7 @@ function Shell() {
           <div className="border-b border-line px-4 py-2 text-sm text-fg-muted">
             Offline draft · Changes stay in this browser until you connect and push.{" "}
             <button
-              className="ml-2 text-pill-fg underline"
+              className="ml-2 text-accent-fg underline"
               onClick={() => navigate({ view: "integrations" })}
             >
               Connect GitLab
@@ -154,10 +155,12 @@ function Shell() {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <UIProvider>
-        <Shell />
-      </UIProvider>
-    </StoreProvider>
+    <AppearanceProvider>
+      <StoreProvider>
+        <UIProvider>
+          <Shell />
+        </UIProvider>
+      </StoreProvider>
+    </AppearanceProvider>
   );
 }

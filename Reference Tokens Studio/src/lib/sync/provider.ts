@@ -1,5 +1,5 @@
 import type { ProjectData } from "../types";
-import { decodeWorkspace, syncFiles, WORKSPACE_FILE } from "./document";
+import { decodeWorkspace, configuredSyncFiles, WORKSPACE_FILE } from "./document";
 import {
   SyncError,
   validateBranch,
@@ -44,7 +44,8 @@ export function createProviderConnection(
   const config = validateConfig(input);
   const credential = token.trim();
   const root = `/projects/${enc(config.repository)}`;
-  const filePath = `${config.tokenPath}/${WORKSPACE_FILE}`;
+  const filePath =
+    config.storageMode === "file" ? config.tokenPath : `${config.tokenPath}/${WORKSPACE_FILE}`;
   async function request<T = any>(path: string, method = "GET", body?: unknown): Promise<T> {
     if (!credential && method !== "GET")
       throw new SyncError(
@@ -161,7 +162,7 @@ export function createProviderConnection(
     const files: Record<string, RemoteFile> = {};
     if (doc) files[filePath] = doc;
     if (data) {
-      const paths = Object.keys(syncFiles(data, config.tokenPath)).filter((p) => p !== filePath);
+      const paths = Object.keys(configuredSyncFiles(data, config)).filter((p) => p !== filePath);
       for (let i = 0; i < paths.length; i += 6) {
         await Promise.all(
           paths.slice(i, i + 6).map(async (p) => {
@@ -277,7 +278,7 @@ export function createProviderConnection(
       return readAt(commit.id);
     },
     async commit(branch, snapshot, data, message) {
-      return commitFiles(branch, snapshot, syncFiles(data, config.tokenPath), message);
+      return commitFiles(branch, snapshot, configuredSyncFiles(data, config), message);
     },
     async createBranch(name, sha) {
       validateBranch(name);

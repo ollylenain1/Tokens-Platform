@@ -1,5 +1,5 @@
 import type { NativeSnapshot } from "../lib/sync/nativeProvider";
-import { repositoryKey, type SyncConfig } from "../lib/sync/types";
+import { repositoryKey, isStoragePath, type SyncConfig } from "../lib/sync/types";
 
 export const snapshotKey = (config: SyncConfig) =>
   "tokens-platform.native-snapshot.v1:" + repositoryKey(config) + ":" + config.branch;
@@ -16,17 +16,12 @@ export function readSnapshot(config: SyncConfig): NativeSnapshot | undefined {
     const paths = (candidate: unknown) =>
       candidate === undefined ||
       (Array.isArray(candidate) &&
-        candidate.every(
-          (path) => typeof path === "string" && path.startsWith(config.tokenPath + "/"),
-        ));
+        candidate.every((path) => typeof path === "string" && isStoragePath(config, path)));
     if (
       !dictionary(value.files) ||
       !dictionary(value.revisions) ||
       !Object.keys(value.files).every(
-        (path) =>
-          path.startsWith(config.tokenPath + "/") &&
-          /\.json$/i.test(path) &&
-          !!value.revisions[path],
+        (path) => isStoragePath(config, path) && /\.json$/i.test(path) && !!value.revisions[path],
       ) ||
       !paths(value.occupiedPaths) ||
       !paths(value.executablePaths)

@@ -47,11 +47,11 @@ export function Button({
       className={cn(
         "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors disabled:pointer-events-none disabled:opacity-40",
         size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-8 px-3 text-sm",
-        variant === "primary" && "bg-[#fefefe] text-[#161616] hover:bg-[#e6e6e6]",
-        variant === "secondary" && "border border-line-strong text-fg hover:bg-white/[0.04]",
-        variant === "ghost" && "text-fg-muted hover:bg-white/[0.06] hover:text-fg",
+        variant === "primary" && "bg-action text-on-action hover:bg-action-hover",
+        variant === "secondary" && "border border-line-strong text-fg hover:bg-hover",
+        variant === "ghost" && "text-fg-muted hover:bg-hover hover:text-fg",
         variant === "danger" &&
-          "border border-red-500/30 bg-red-500/[0.06] text-red-300 hover:bg-red-500/15",
+          "border border-danger-line bg-danger-subtle text-danger hover:bg-danger-hover",
         className,
       )}
       {...props}
@@ -78,7 +78,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-grid shrink-0 place-items-center rounded-md text-fg-muted transition-colors hover:bg-white/[0.06] hover:text-fg disabled:pointer-events-none disabled:opacity-40",
+        "inline-grid shrink-0 place-items-center rounded-md text-fg-muted transition-colors hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40",
         size === "sm" ? "size-6" : "size-7",
         className,
       )}
@@ -91,7 +91,7 @@ export function IconButton({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-grid h-5 min-w-5 place-items-center rounded bg-[#212121] px-1 font-sans text-[11px] text-[#afb0b0]">
+    <kbd className="inline-grid h-5 min-w-5 place-items-center rounded bg-active px-1 font-sans text-[11px] text-fg-subtle">
       {children}
     </kbd>
   );
@@ -110,7 +110,7 @@ export function Swatch({
     <span
       aria-hidden
       className={cn(
-        "inline-block shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]",
+        "inline-block shrink-0 rounded-full shadow-swatch",
         className,
       )}
       style={{ width: size, height: size, backgroundColor: color }}
@@ -122,11 +122,11 @@ export function ShadowSwatch({ shadow, size = 18 }: { shadow: ShadowValue; size?
   return (
     <span
       aria-hidden
-      className="inline-grid shrink-0 place-items-center rounded-[5px] bg-[#e7e7ea]"
+      className="inline-grid shrink-0 place-items-center rounded-[5px] bg-specimen"
       style={{ width: size, height: size }}
     >
       <span
-        className="rounded-[2px] bg-white"
+        className="rounded-[2px] bg-specimen-raised"
         style={{
           width: Math.round(size * 0.5),
           height: Math.round(size * 0.5),
@@ -169,9 +169,9 @@ export function RefPill({
       title={title}
       className={cn(
         "inline-block h-[22px] max-w-full truncate rounded-md border px-1.5 align-middle font-mono text-xs leading-5",
-        tone === "default" && "border-pill-line bg-pill text-pill-fg",
-        tone === "error" && "border-red-500/35 bg-red-500/10 text-red-300",
-        tone === "muted" && "border-dashed border-[#333] text-fg-dim",
+        tone === "default" && "border-accent-line bg-accent-subtle text-accent-fg",
+        tone === "error" && "border-danger-line bg-danger-subtle text-danger",
+        tone === "muted" && "border-dashed border-line-strong text-fg-dim",
         className,
       )}
     >
@@ -191,9 +191,9 @@ export function CountBadge({
     <span
       className={cn(
         "inline-grid h-[18px] min-w-[18px] place-items-center rounded-full px-1.5 text-[11px] tabular-nums",
-        tone === "default" && "bg-[#1f1f1f] text-[#8a8a8a]",
-        tone === "danger" && "bg-red-500/15 text-red-300",
-        tone === "accent" && "bg-[#24213a] text-pill-fg",
+        tone === "default" && "bg-active text-fg-subtle",
+        tone === "danger" && "bg-danger-subtle text-danger",
+        tone === "accent" && "bg-accent-subtle text-accent-fg",
       )}
     >
       {children}
@@ -214,7 +214,7 @@ export function Avatar({
     <span
       aria-hidden
       className={cn(
-        "inline-grid shrink-0 place-items-center rounded-full bg-[#2a2740] font-medium text-pill-fg",
+        "inline-grid shrink-0 place-items-center rounded-full bg-accent-subtle font-medium text-accent-fg",
         className,
       )}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
@@ -225,7 +225,7 @@ export function Avatar({
 }
 
 export const inputClass =
-  "h-8 w-full rounded-lg border border-line-strong bg-sunken px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-fg-dim focus:border-[#55528a] focus-visible:outline-none disabled:opacity-50";
+  "h-8 w-full rounded-lg border border-line-strong bg-sunken px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-fg-dim focus:border-focus focus-visible:outline-none disabled:opacity-50";
 
 /** Sticky header cell used by the dense token tables. */
 export const thClass =
@@ -249,7 +249,7 @@ export function Field({
       <span className="mb-1.5 block text-xs font-medium text-fg-muted">{label}</span>
       {children}
       {error ? (
-        <span className="mt-1.5 block text-xs text-red-300">{error}</span>
+        <span className="mt-1.5 block text-xs text-danger">{error}</span>
       ) : hint ? (
         <span className="mt-1.5 block text-xs leading-relaxed text-fg-subtle">{hint}</span>
       ) : null}
@@ -301,7 +301,7 @@ export function Checkbox({
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 size-3.5 shrink-0 accent-[#cac7fb]"
+        className="mt-0.5 size-3.5 shrink-0 accent-focus"
       />
       <span>
         <span className="block">{label}</span>
@@ -335,7 +335,7 @@ export function SearchInput({
   return (
     <label
       className={cn(
-        "flex h-8 items-center gap-2 rounded-lg border border-line-strong bg-sunken px-2.5 text-fg-subtle transition-colors focus-within:border-[#55528a]",
+        "flex h-8 items-center gap-2 rounded-lg border border-line-strong bg-sunken px-2.5 text-fg-subtle transition-colors focus-within:border-focus",
         className,
       )}
     >
@@ -484,7 +484,7 @@ export function Modal({
   if (!open) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/65 p-4 pt-[8vh] animate-fade"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-overlay p-4 pt-[8vh] animate-fade"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -495,7 +495,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full rounded-xl border border-line-strong bg-sidebar shadow-[0_24px_80px_rgba(0,0,0,0.6)] animate-pop"
+        className="w-full rounded-xl border border-line-strong bg-sidebar shadow-dialog animate-pop"
         style={{ maxWidth: width }}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
@@ -599,7 +599,7 @@ export function Popover({
     <div
       ref={ref}
       className={cn(
-        "fixed z-[60] flex flex-col overflow-hidden rounded-lg border border-line-strong bg-sidebar shadow-[0_16px_48px_rgba(0,0,0,0.55)] animate-pop",
+        "fixed z-[60] flex flex-col overflow-hidden rounded-lg border border-line-strong bg-sidebar shadow-popover animate-pop",
         className,
       )}
       style={style}
@@ -656,15 +656,15 @@ export function MenuItem({
       className={cn(
         "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-40",
         danger
-          ? "text-red-300 hover:bg-red-500/10"
-          : "text-fg-nav hover:bg-white/[0.06] hover:text-fg",
+          ? "text-danger hover:bg-danger-hover"
+          : "text-fg-nav hover:bg-hover hover:text-fg",
       )}
     >
       {icon && (
         <span
           className={cn(
             "grid size-4 place-items-center",
-            danger ? "text-red-300" : "text-fg-subtle",
+            danger ? "text-danger" : "text-fg-subtle",
           )}
         >
           {icon}
@@ -704,14 +704,14 @@ export function SidePanel({
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={onClose} aria-hidden />
+        <div className="fixed inset-0 z-30 bg-overlay lg:hidden" onClick={onClose} aria-hidden />
       )}
       <aside
         aria-label={label}
         className={cn(
           "min-h-0 shrink-0 flex-col border-r border-line bg-canvas",
           open
-            ? "fixed inset-y-0 left-0 z-40 flex shadow-2xl lg:static lg:z-auto lg:shadow-none"
+            ? "fixed inset-y-0 left-0 z-40 flex shadow-drawer lg:static lg:z-auto lg:shadow-none"
             : "hidden lg:flex",
         )}
         style={{ width }}
@@ -725,7 +725,7 @@ export function SidePanel({
 export function PanelHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="flex h-12 shrink-0 items-center justify-between pl-4 pr-2">
-      <span className="text-xs uppercase tracking-[0.04em] text-[#d4d5d5]">{title}</span>
+      <span className="text-xs uppercase tracking-[0.04em] text-fg-nav">{title}</span>
       {action}
     </div>
   );
@@ -752,7 +752,7 @@ export function TreeGroup({
         size={16}
         fill="currentColor"
         strokeWidth={1.25}
-        className="shrink-0 text-[#d4d5d5]"
+        className="shrink-0 text-fg-nav"
       />
       <span className="flex-1 truncate text-left">{label}</span>
       {color && (
@@ -771,7 +771,7 @@ export function TreeGroup({
         <button
           type="button"
           onClick={onClick}
-          className={cn(rowClass, !active && "hover:bg-white/[0.03] hover:text-fg")}
+          className={cn(rowClass, !active && "hover:bg-hover hover:text-fg")}
         >
           {content}
         </button>
@@ -782,7 +782,7 @@ export function TreeGroup({
         <div className="relative">
           <span
             aria-hidden
-            className="pointer-events-none absolute bottom-[13px] left-[14px] top-0 w-1.5 rounded-bl-[5px] border-b border-l border-[#2c2c2c]"
+            className="pointer-events-none absolute bottom-[13px] left-[14px] top-0 w-1.5 rounded-bl-[5px] border-b border-l border-line-strong"
           />
           {children}
         </div>
@@ -814,7 +814,7 @@ export function TreeItem({
         "relative z-10 flex h-7 w-full items-center gap-2 rounded-md pl-[22px] pr-2 text-left text-sm transition-colors",
         active
           ? "bg-raised font-medium text-fg"
-          : "text-fg-muted hover:bg-white/[0.03] hover:text-fg",
+          : "text-fg-muted hover:bg-hover hover:text-fg",
       )}
     >
       <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -869,7 +869,7 @@ export function ResolutionChain({
           <span
             className={cn(
               index === 0 && "text-fg-muted",
-              resolution.error && index === last && index > 0 && "text-red-300",
+              resolution.error && index === last && index > 0 && "text-danger",
             )}
           >
             {path}
@@ -899,16 +899,16 @@ export function Toaster() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-[#1b1b1b] px-3.5 py-2.5 text-[13px] text-fg shadow-[0_12px_32px_rgba(0,0,0,0.5)] animate-toast"
+          className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-lg border border-line-strong bg-raised px-3.5 py-2.5 text-[13px] text-fg shadow-toast animate-toast"
         >
           {toast.tone === "error" ? (
-            <TriangleAlert size={15} className="shrink-0 text-red-300" />
+            <TriangleAlert size={15} className="shrink-0 text-danger" />
           ) : (
             <CircleCheck
               size={15}
               className={cn(
                 "shrink-0",
-                toast.tone === "success" ? "text-emerald-300" : "text-fg-muted",
+                toast.tone === "success" ? "text-success" : "text-fg-muted",
               )}
             />
           )}

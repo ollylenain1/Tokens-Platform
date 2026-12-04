@@ -151,7 +151,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   let lastGroup = "";
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-[12vh] animate-fade"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-4 pt-[12vh] animate-fade"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -160,7 +160,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         role="dialog"
         aria-modal="true"
         aria-label="Quick actions"
-        className="w-full max-w-[560px] overflow-hidden rounded-xl border border-line-strong bg-sidebar shadow-[0_24px_80px_rgba(0,0,0,0.6)] animate-pop"
+        className="w-full max-w-[560px] overflow-hidden rounded-xl border border-line-strong bg-sidebar shadow-dialog animate-pop"
       >
         <div className="border-b border-line p-2">
           <SearchInput

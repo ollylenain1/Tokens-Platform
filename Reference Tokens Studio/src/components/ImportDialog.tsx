@@ -83,7 +83,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           className="w-full text-sm"
         />
         {error && (
-          <p role="alert" className="text-red-300">
+          <p role="alert" className="text-danger">
             {error}
           </p>
         )}
@@ -105,7 +105,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
               </label>
             )}
             {result.warnings.map((w, i) => (
-              <p key={i} className="text-sm text-amber-300">
+              <p key={i} className="text-sm text-warning">
                 {w}
               </p>
             ))}
@@ -115,7 +115,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 : "All references and values validate."}
             </p>
             {issues.slice(0, 8).map((i) => (
-              <p key={i.key} className="text-xs text-amber-300">
+              <p key={i.key} className="text-xs text-warning">
                 {i.path}: {i.message}
               </p>
             ))}
