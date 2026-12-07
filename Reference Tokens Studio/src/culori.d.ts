@@ -7,4 +7,6 @@ declare module "culori" {
   export function parse(value: string): Color | undefined;
   export function converter(mode: string): (value: string | Color) => Color | undefined;
   export function formatHex8(value: string | Color): string | undefined;
+  export function formatCss(value: string | Color): string | undefined;
+  export function clampGamut(mode: string): (value: string | Color) => Color | undefined;
 }

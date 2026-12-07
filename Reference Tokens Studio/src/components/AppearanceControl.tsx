@@ -16,7 +16,12 @@ export function AppearanceControl() {
   const optionsRef = useRef<HTMLFieldSetElement>(null);
   const id = useId();
   useEffect(() => {
-    if (anchor) optionsRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    if (!anchor) return;
+    // The popover measures itself while hidden before showing its positioned content.
+    const frame = requestAnimationFrame(() => {
+      optionsRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [anchor]);
   const close = () => {
     anchor?.focus();

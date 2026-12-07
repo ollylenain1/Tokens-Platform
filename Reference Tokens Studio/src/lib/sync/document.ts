@@ -38,11 +38,11 @@ function token(value: unknown, primitive: boolean): boolean {
   if (value.extensions !== undefined && !record(value.extensions)) return false;
   if (!primitive) return true;
   return (
-    text(value.value) ||
-    (record(value.value) &&
-      ["color", "offsetX", "offsetY", "blur", "spread"].every((k) =>
-        text((value.value as Record<string, unknown>)[k]),
-      ))
+    typeof value.value === "string" ||
+    typeof value.value === "boolean" ||
+    (typeof value.value === "number" && Number.isFinite(value.value)) ||
+    record(value.value) ||
+    Array.isArray(value.value)
   );
 }
 function uniqueIds(items: unknown[]): boolean {

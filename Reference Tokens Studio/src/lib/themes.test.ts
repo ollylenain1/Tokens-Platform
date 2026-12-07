@@ -103,10 +103,10 @@ describe("interchange colours and metadata", () => {
       ),
     ).toBe(true);
   });
-  it("does not silently accept unsupported composite types or group inheritance", () => {
+  it("does not silently accept invalid composite values or group inheritance", () => {
     expect(() =>
       importDocument('{"title":{"$type":"typography","$value":{}}}', "test.json"),
-    ).toThrow("unsupported");
+    ).toThrow("fontFamily");
     expect(() => importDocument('{"$extends":"{other}"}', "test.json")).toThrow("inheritance");
   });
   it("supports inherited token types and legacy token JSON", () => {

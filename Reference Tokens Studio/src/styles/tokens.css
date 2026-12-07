@@ -3,6 +3,9 @@
 :root {
   color-scheme: light;
   --app-canvas: #ffffff;
+  --app-control: #f7f7f9;
+  --app-control-line: #d0d1d8;
+  --app-table-header: #f4f4f6;
   --app-sidebar: #f7f8fa;
   --app-sunken: #f2f3f6;
   --app-raised: #ffffff;
@@ -20,8 +23,8 @@
   --app-accent-subtle: #eeebfb;
   --app-accent-line: #c6bce9;
   --app-accent-fg: #5c3aa4;
-  --app-action: #292334;
-  --app-action-hover: #443650;
+  --app-action: #6947d7;
+  --app-action-hover: #5936c3;
   --app-on-action: #ffffff;
   --app-focus: #7552b8;
   --app-danger: #b42336;
@@ -51,14 +54,17 @@
 
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --app-canvas: #111113;
-  --app-sidebar: #18181b;
-  --app-sunken: #0c0c0f;
-  --app-raised: #222226;
-  --app-active: #2d2d34;
-  --app-hover: #25252b;
+  --app-canvas: #101010;
+  --app-control: #202020;
+  --app-control-line: #3b3b3b;
+  --app-table-header: #202020;
+  --app-sidebar: #1f1f1f;
+  --app-sunken: #151515;
+  --app-raised: #262626;
+  --app-active: #292929;
+  --app-hover: #232323;
   --app-selected: #2b243d;
-  --app-line: #303038;
+  --app-line: #2d2d2d;
   --app-line-strong: #71717e;
   --app-line-hover: #9696a3;
   --app-fg: #f4f4f6;
@@ -69,9 +75,9 @@
   --app-accent-subtle: #2b243d;
   --app-accent-line: #55446f;
   --app-accent-fg: #d3bafa;
-  --app-action: #eee9f7;
-  --app-action-hover: #dcd1ef;
-  --app-on-action: #25202e;
+  --app-action: #7152e5;
+  --app-action-hover: #6443d4;
+  --app-on-action: #ffffff;
   --app-focus: #b99beb;
   --app-danger: #ffabb6;
   --app-danger-subtle: #3b2029;
@@ -99,6 +105,9 @@
 
 /* Inline aliases let the roles resolve where utilities are used. */
 @theme inline {
+  --color-control: var(--app-control);
+  --color-control-line: var(--app-control-line);
+  --color-table-header: var(--app-table-header);
   --color-canvas: var(--app-canvas);
   --color-sidebar: var(--app-sidebar);
   --color-sunken: var(--app-sunken);

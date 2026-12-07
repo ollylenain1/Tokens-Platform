@@ -1,3 +1,10 @@
+import {
+  authoringType,
+  isTokenType,
+  tokenCssValue,
+  fromTokenDocument,
+  storageType,
+} from "./tokenCatalog";
 import { colorFromDocument, rgba, validColor } from "./colors";
 import {
   listNativeTokens,
@@ -145,6 +152,7 @@ function scalarCss(type: string, value: unknown): string {
         throw new Error("Bezier x coordinates must be between 0 and 1.");
       return `cubic-bezier(${value.map(numeric).join(", ")})`;
     default:
+      if (isTokenType(type)) return tokenCssValue(type, value);
       throw new Error(`No CSS conversion for ${type}.`);
   }
 }
@@ -206,7 +214,14 @@ export function nativeCodeExport(files: NativeFiles, orderedFiles: string[]) {
 
 function figmaValue(
   token: NativeToken,
-): { type: "COLOR" | "FLOAT" | "STRING"; value: unknown } | null {
+): { type: "COLOR" | "FLOAT" | "STRING" | "BOOLEAN"; value: unknown } | null {
+  const type = authoringType(token.type, token.extensions);
+  if (type === "boolean") return { type: "BOOLEAN", value: token.value };
+  if (type && ["text", "textCase", "textDecoration", "asset"].includes(type))
+    return { type: "STRING", value: token.value };
+  if (type && storageType(type) === "dimension" && token.type !== "dimension")
+    return figmaValue({ ...token, type: "dimension" });
+  if (type === "opacity") return { type: "FLOAT", value: numeric(token.value) };
   switch (token.type) {
     case "color":
       return { type: "COLOR", value: rgba(color(token.value)) };

@@ -1,20 +1,20 @@
+import { compatibleTypes } from "../lib/tokenCatalog";
 import { SetLayers } from "../components/SetLayers";
 import { composedSet, brandSetIds } from "../lib/sets";
-import { ModeControls, ThemePreview } from "../components/ThemeTools";
 import { modeProject, setModeMapping, clearModeMapping } from "../lib/themes";
 import { validateProject } from "../lib/resolve";
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Check,
   ChevronDown,
+  Clock,
   EllipsisVertical,
   Ellipsis,
   EyeOff,
-  FileJson,
+  Layers,
   PanelLeft,
   Pencil,
   Plus,
-  Search,
   SwatchBook,
   Trash2,
   TriangleAlert,
@@ -23,13 +23,12 @@ import type { Brand, PrimitiveSet, ProjectData, SemanticToken } from "../lib/typ
 import {
   ISSUE_LABELS,
   brandContext,
-  brandIssues,
   resolveSemantic,
   resolveValue,
   type Issue,
   type Resolution,
 } from "../lib/resolve";
-import { addBrand, removeBrand, setMapping, updateBrand } from "../lib/mutations";
+import { addBrand, removeBrand, updateBrand } from "../lib/mutations";
 import {
   TYPE_LABELS,
   cn,
@@ -67,9 +66,8 @@ import {
   thClass,
 } from "../components/ui";
 
-const GROUP_COLOR = "var(--app-accent-fg)";
+const GROUP_COLORS = { brand: "#22b8cf", mode: "#a855f7" };
 export const BRAND_COLORS = ["#4f8ff7", "#a37bf7", "#22c4d8", "#f2a93b", "#34c38f", "#f2637e"];
-
 function uniqueSlug(base: string, taken: string[]): string {
   let candidate = base;
   let n = 2;
@@ -77,46 +75,40 @@ function uniqueSlug(base: string, taken: string[]): string {
   return candidate;
 }
 
+type OptionDialog = { action: "add" | "edit" | "delete"; group: "brand" | "mode"; id?: string };
+
 export function ThemesView() {
-  const { data: originalData, edit } = useStore();
-  const [modeId, setModeId] = useState("");
-  const data = useMemo(() => modeProject(originalData, modeId), [originalData, modeId]);
-  const issues = useMemo(() => validateProject({ ...data, modes: [] }), [data]);
+  const { data, edit } = useStore();
   const { nav, navigate, toast } = useUI();
+  const group = nav.themeGroup;
   const [panelOpen, setPanelOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [issuesOnly, setIssuesOnly] = useState(false);
+  const comparisonRef = useRef<HTMLDivElement>(null);
+  const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
   const [picker, setPicker] = useState<{
-    brandId: string;
+    column: string;
     tokenId: string;
     anchor: HTMLElement;
   } | null>(null);
-  const [layersOpen, setLayersOpen] = useState(false);
-  const [dialog, setDialog] = useState<
-    { mode: "add" } | { mode: "edit"; brandId: string } | { mode: "delete"; brandId: string } | null
-  >(null);
+  const [dialog, setDialog] = useState<OptionDialog | null>(null);
+  const [layersBrand, setLayersBrand] = useState<string | null>(null);
   const [groupAnchor, setGroupAnchor] = useState<HTMLElement | null>(null);
   const [columnsAnchor, setColumnsAnchor] = useState<HTMLElement | null>(null);
-  const [columnMenu, setColumnMenu] = useState<{ brandId: string; anchor: HTMLElement } | null>(
-    null,
-  );
+  const [columnMenu, setColumnMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  const contextBrand = data.brands.find((b) => b.id === nav.brandId) ?? data.brands[0];
+  const modes = [{ id: "", name: "Base" }, ...(data.modes ?? [])];
 
   useEffect(() => {
     if (nav.intent !== "add-brand") return;
-    setDialog({ mode: "add" });
-    navigate({ intent: null });
+    setDialog({ action: "add", group: "brand" });
+    navigate({ intent: null, themeGroup: "brand" });
   }, [nav.intent, navigate]);
 
   useEffect(() => {
     if (!nav.focusTokenId) return;
     const id = nav.focusTokenId;
-    setQuery("");
-    setIssuesOnly(false);
     const frame = requestAnimationFrame(() =>
-      document
-        .getElementById(`theme-row-${id}`)
-        ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+      document.getElementById(`theme-row-${id}`)?.scrollIntoView({ block: "center" }),
     );
     const timer = window.setTimeout(() => navigate({ focusTokenId: null }), 2600);
     return () => {
@@ -125,77 +117,95 @@ export function ThemesView() {
     };
   }, [nav.focusTokenId, navigate]);
 
-  const resolutions = useMemo(() => {
-    const map = new Map<string, Resolution>();
-    for (const brand of data.brands) {
-      const context = brandContext(data, brand);
-      for (const token of data.semantic)
-        map.set(`${brand.id}:${token.id}`, resolveSemantic(data, context, brand, token));
-    }
-    return map;
-  }, [data]);
-
-  const cellIssues = useMemo(() => {
-    const map = new Map<string, Issue>();
-    for (const issue of issues) {
-      if (issue.scope === "mapping" && issue.brandId && issue.tokenId)
-        map.set(`${issue.brandId}:${issue.tokenId}`, issue);
-    }
-    return map;
-  }, [issues]);
-  const mappingIssueCount = cellIssues.size + issues.filter((i) => i.scope === "brand").length;
-
+  const columns = useMemo(() => {
+    const options =
+      group === "brand"
+        ? data.brands.map((brand) => ({
+            key: `brand:${brand.id}`,
+            brand,
+            name: brand.name,
+            modeId: "",
+          }))
+        : contextBrand
+          ? [{ id: "", name: "Base" }, ...(data.modes ?? [])].map((mode) => ({
+              key: `mode:${mode.id}`,
+              brand: contextBrand,
+              name: mode.name,
+              modeId: mode.id,
+            }))
+          : [];
+    return options.map((option) => {
+      const project = modeProject(data, option.modeId);
+      const context = brandContext(project, option.brand);
+      const issues = validateProject({ ...project, modes: [] });
+      return {
+        ...option,
+        project,
+        resolutions: new Map(
+          data.semantic.map((token) => [
+            token.id,
+            resolveSemantic(project, context, option.brand, token),
+          ]),
+        ),
+        issues: new Map(
+          issues
+            .filter((issue) => issue.scope === "mapping" && issue.brandId === option.brand.id)
+            .map((issue) => [issue.tokenId, issue]),
+        ),
+      };
+    });
+  }, [data, group, contextBrand]);
+  const visibleColumns = columns.filter((column) => !hidden.includes(column.key));
   useEffect(() => {
-    if (issuesOnly && cellIssues.size === 0) setIssuesOnly(false);
-  }, [issuesOnly, cellIssues.size]);
+    if (columns.length && columns.every((column) => hidden.includes(column.key))) {
+      setHidden((current) => current.filter((key) => key !== columns[0].key));
+    }
+  }, [columns, hidden]);
+  const rows = [...data.semantic].sort((a, b) => a.path.localeCompare(b.path));
+  const pickerColumn = columns.find((column) => column.key === picker?.column);
+  const pickerToken = data.semantic.find((token) => token.id === picker?.tokenId);
+  const menuColumn = columns.find((column) => column.key === columnMenu?.key);
+  const dialogBrand = data.brands.find((brand) => brand.id === dialog?.id);
+  const layerBrand = data.brands.find((brand) => brand.id === layersBrand);
 
-  const visibleBrands = data.brands.filter((b) => !hidden.includes(b.id));
-  const selectedBrand = data.brands.find((b) => b.id === nav.brandId) ?? null;
-  const q = query.trim().toLowerCase();
-  const rows = [...data.semantic]
-    .sort((a, b) => a.path.localeCompare(b.path))
-    .filter(
-      (t) => !q || t.path.toLowerCase().includes(q) || t.description.toLowerCase().includes(q),
-    )
-    .filter((t) => !issuesOnly || data.brands.some((b) => cellIssues.has(`${b.id}:${t.id}`)));
-
-  const pickerBrand = picker ? data.brands.find((b) => b.id === picker.brandId) : undefined;
-  const pickerToken = picker ? data.semantic.find((t) => t.id === picker.tokenId) : undefined;
-
-  const applyMapping = (brand: Brand, token: SemanticToken, reference: string) => {
-    const previous = data.mappings[brand.id]?.[token.id] ?? "";
+  function chooseGroup(next: "brand" | "mode") {
+    navigate({ themeGroup: next });
     setPicker(null);
-    if (previous === reference) return;
-    edit((d) => setModeMapping(d, modeId, brand.id, token.id, reference), {
-      kind: "edit",
-      message: reference ? `Mapped ${token.path} to ${reference}` : `Cleared ${token.path}`,
-      detail: `${brand.name} · previously ${previous || "unmapped"}`,
+    setSelectedMode(null);
+    setPanelOpen(false);
+    comparisonRef.current?.scrollTo({ left: 0 });
+  }
+  function revealColumn(key: string) {
+    setHidden((current) => current.filter((id) => id !== key));
+    requestAnimationFrame(() => {
+      const container = comparisonRef.current;
+      const column = Array.from(
+        container?.querySelectorAll<HTMLElement>("[data-theme-column]") ?? [],
+      ).find((item) => item.dataset.themeColumn === key);
+      const tokenColumn = container?.querySelector("th");
+      if (container && column && tokenColumn) {
+        container.scrollTo({
+          left:
+            container.scrollLeft +
+            column.getBoundingClientRect().left -
+            container.getBoundingClientRect().left -
+            tokenColumn.getBoundingClientRect().width,
+        });
+      }
     });
-    toast(
-      reference
-        ? `${brand.name} · ${token.path} → ${reference}`
-        : `${brand.name} · cleared ${token.path}`,
+  }
+  function toggleColumn(key: string) {
+    setHidden((current) =>
+      current.includes(key)
+        ? current.filter((id) => id !== key)
+        : visibleColumns.length > 1
+          ? [...current, key]
+          : current,
     );
-  };
-
-  const toggleColumn = (brandId: string) => {
-    setHidden((current) => {
-      if (current.includes(brandId)) return current.filter((id) => id !== brandId);
-      if (visibleBrands.length <= 1) return current;
-      return [...current, brandId];
-    });
-  };
-
-  const columnBrand = columnMenu ? data.brands.find((b) => b.id === columnMenu.brandId) : undefined;
-  const dialogBrand =
-    dialog && dialog.mode !== "add" ? data.brands.find((b) => b.id === dialog.brandId) : undefined;
-
-  const selectedSummary = useMemo(() => {
-    if (!selectedBrand) return null;
-    const set = composedSet(data, selectedBrand);
-    const mapped = data.semantic.filter((t) => data.mappings[selectedBrand.id]?.[t.id]).length;
-    return { set, mapped, issues: brandIssues(issues, selectedBrand) };
-  }, [selectedBrand, data, issues]);
+  }
+  function addOption() {
+    setDialog({ action: "add", group });
+  }
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
@@ -203,7 +213,7 @@ export function ThemesView() {
         <PanelHeader
           title="Theme groups"
           action={
-            <IconButton label="Add brand" onClick={() => setDialog({ mode: "add" })}>
+            <IconButton label="Add theme option" onClick={addOption}>
               <Plus size={16} />
             </IconButton>
           }
@@ -211,44 +221,49 @@ export function ThemesView() {
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           <TreeGroup
             label="brand"
-            color={GROUP_COLOR}
-            active={!selectedBrand}
-            onClick={() => {
-              navigate({ brandId: null });
-              setPanelOpen(false);
-            }}
+            color={GROUP_COLORS.brand}
+            active={group === "brand"}
+            onClick={() => chooseGroup("brand")}
           >
-            {data.brands.map((brand) => {
-              const count = brandIssues(issues, brand).length;
-              return (
-                <TreeItem
-                  key={brand.id}
-                  active={selectedBrand?.id === brand.id}
-                  onClick={() => {
-                    navigate({ brandId: brand.id });
-                    setPanelOpen(false);
-                  }}
-                  trailing={
-                    count ? (
-                      <span
-                        className="size-1.5 shrink-0 rounded-full bg-danger"
-                        title={pluralize(count, "issue")}
-                      />
-                    ) : null
-                  }
-                >
-                  {brand.name}
-                </TreeItem>
-              );
-            })}
+            {data.brands.map((brand) => (
+              <TreeItem
+                key={brand.id}
+                active={group === "brand" && nav.brandId === brand.id}
+                onClick={() => {
+                  navigate({ themeGroup: "brand", brandId: brand.id });
+                  revealColumn(`brand:${brand.id}`);
+                  setPanelOpen(false);
+                }}
+              >
+                {brand.name}
+              </TreeItem>
+            ))}
+          </TreeGroup>
+          <TreeGroup
+            label="mode"
+            color={GROUP_COLORS.mode}
+            active={group === "mode"}
+            onClick={() => chooseGroup("mode")}
+          >
+            {modes.map((mode) => (
+              <TreeItem
+                key={mode.id}
+                active={group === "mode" && selectedMode === mode.id}
+                onClick={() => {
+                  navigate({ themeGroup: "mode" });
+                  setSelectedMode(mode.id);
+                  revealColumn(`mode:${mode.id}`);
+                  setPanelOpen(false);
+                }}
+              >
+                {mode.name}
+              </TreeItem>
+            ))}
           </TreeGroup>
         </div>
       </SidePanel>
-
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ModeControls value={modeId} onChange={setModeId} />
-        <ThemePreview data={data} />
-        <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2 md:px-4">
+        <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-3 md:px-4">
           <IconButton
             label="Show theme groups"
             className="lg:hidden"
@@ -256,8 +271,8 @@ export function ThemesView() {
           >
             <PanelLeft size={16} />
           </IconButton>
-          <span className="size-3 rounded-[3px]" style={{ backgroundColor: GROUP_COLOR }} />
-          <h1 className="text-[15px] text-fg">brand</h1>
+          <span className="size-3 rounded-[3px]" style={{ backgroundColor: GROUP_COLORS[group] }} />
+          <h1 className="text-base font-medium text-fg">{group}</h1>
           <IconButton
             label="Theme group actions"
             aria-haspopup="menu"
@@ -266,231 +281,186 @@ export function ThemesView() {
             <EllipsisVertical size={16} />
           </IconButton>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Filter tokens"
-              className="w-full sm:w-52"
-            />
-            {mappingIssueCount > 0 && (
-              <Button
-                variant={issuesOnly ? "danger" : "secondary"}
-                aria-pressed={issuesOnly}
-                onClick={() => setIssuesOnly((value) => !value)}
+            {group === "mode" && data.brands.length > 1 && (
+              <Select
+                aria-label="Brand for mode comparison"
+                value={contextBrand.id}
+                onChange={(event) => {
+                  navigate({ brandId: event.target.value });
+                  setPicker(null);
+                }}
+                className="max-w-36"
               >
-                <TriangleAlert size={14} className="text-danger" />
-                {pluralize(mappingIssueCount, "issue")}
-              </Button>
+                {data.brands.map((brand) => (
+                  <option key={brand.id} value={brand.id}>
+                    {brand.name}
+                  </option>
+                ))}
+              </Select>
             )}
             <Button
               aria-haspopup="menu"
               onClick={(event) => setColumnsAnchor(columnsAnchor ? null : event.currentTarget)}
             >
-              <SwatchBook size={15} className="text-fg-muted" />
-              {visibleBrands.length === data.brands.length
-                ? pluralize(data.brands.length, "brand")
-                : `${visibleBrands.length} of ${data.brands.length} brands`}
-              <ChevronDown size={14} className="text-fg-subtle" />
+              <SwatchBook size={15} />
+              {pluralize(visibleColumns.length, "theme")}
+              <ChevronDown size={14} />
             </Button>
-            <Button variant="primary" onClick={() => setDialog({ mode: "add" })}>
+            <Button variant="primary" onClick={addOption}>
               <Plus size={15} />
-              Add brand
+              Add option
             </Button>
           </div>
         </div>
-
-        {layersOpen && selectedBrand && (
-          <SetLayers
-            key={selectedBrand.id}
-            brand={selectedBrand}
-            onClose={() => setLayersOpen(false)}
-          />
-        )}
-        {selectedBrand && selectedSummary && (
-          <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line bg-sidebar px-4 py-2 text-[13px] text-fg-subtle">
-            <span className="flex items-center gap-2 text-fg">
-              <span
-                className="size-2 rounded-full"
-                style={{ backgroundColor: selectedBrand.color }}
-              />
-              {selectedBrand.name}
-            </span>
-            <span>
-              Token sets{" "}
-              <span className="font-mono text-xs text-fg-muted">
-                {selectedSummary.set?.name ?? "none"}
-              </span>
-            </span>
-            <span>
-              {selectedSummary.mapped}/{data.semantic.length} mapped
-            </span>
-            <span className={selectedSummary.issues.length ? "text-danger" : "text-success"}>
-              {selectedSummary.issues.length
-                ? `${pluralize(selectedSummary.issues.length, "issue")} block publishing`
-                : "All references resolve"}
-            </span>
-            <span className="ml-auto flex items-center gap-1">
-              <Button size="sm" onClick={() => setLayersOpen(true)}>
-                Token set order
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setDialog({ mode: "edit", brandId: selectedBrand.id })}
-              >
-                <Pencil size={13} />
-                Edit brand
-              </Button>
-            </span>
-          </div>
-        )}
-
-        <div className="min-h-0 flex-1 overflow-auto">
-          {/* Fixed layout keeps value columns at their set width so long values truncate. */}
-          <table className="w-full table-fixed border-separate border-spacing-0">
-            <thead>
-              <tr>
-                <th className={cn(thClass, "left-0 z-30 w-[184px] sm:w-[288px]")}>Token</th>
-                {visibleBrands.map((brand) => (
-                  <th
-                    key={brand.id}
-                    className={cn(
-                      thClass,
-                      "w-[260px] border-l border-line pr-1 sm:w-[320px]",
-                      selectedBrand?.id === brand.id && "text-fg",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate({ brandId: selectedBrand?.id === brand.id ? null : brand.id })
-                        }
-                        className="flex min-w-0 items-center gap-2 uppercase hover:text-fg"
-                      >
-                        <span
-                          className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: brand.color }}
-                        />
-                        <span className="truncate">{brand.name}</span>
-                      </button>
-                      <IconButton
-                        size="sm"
-                        label={`${brand.name} options`}
-                        onClick={(event) =>
-                          setColumnMenu(
-                            columnMenu?.brandId === brand.id
-                              ? null
-                              : { brandId: brand.id, anchor: event.currentTarget },
-                          )
-                        }
-                      >
-                        <Ellipsis size={16} />
-                      </IconButton>
-                    </div>
-                  </th>
-                ))}
-                <th className={cn(thClass, "border-l border-line")} aria-hidden />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((token) => {
-                const focused = nav.focusTokenId === token.id;
-                return (
+        <div
+          ref={comparisonRef}
+          className="min-h-0 flex-1 overflow-auto"
+          role="region"
+          aria-label="Theme token comparison"
+          tabIndex={0}
+        >
+          {columns.length > 0 && (
+            <table
+              className="w-full table-fixed border-separate border-spacing-0 [--theme-token-width:180px] sm:[--theme-token-width:260px]"
+              style={{
+                minWidth: `calc(var(--theme-token-width) + ${visibleColumns.length * 280}px)`,
+              }}
+            >
+              <caption className="sr-only">Token mappings across {group} options</caption>
+              <thead>
+                <tr>
+                  <th className={cn(thClass, "left-0 z-30 w-[var(--theme-token-width)]")}>Token</th>
+                  {visibleColumns.map((column) => (
+                    <th
+                      key={column.key}
+                      data-theme-column={column.key}
+                      className={cn(thClass, "border-l border-line pr-2")}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate">{column.name}</span>
+                        <IconButton
+                          size="sm"
+                          label={`${column.name} options`}
+                          aria-haspopup="menu"
+                          onClick={(event) =>
+                            setColumnMenu({ key: column.key, anchor: event.currentTarget })
+                          }
+                        >
+                          <Ellipsis size={16} />
+                        </IconButton>
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((token) => (
                   <tr key={token.id} id={`theme-row-${token.id}`} className="group">
                     <td
                       className={cn(
-                        "sticky left-0 z-10 h-10 border-b border-line px-3 transition-colors",
-                        focused ? "bg-selected" : "bg-sunken",
+                        "sticky left-0 z-10 h-11 border-b border-line px-3",
+                        nav.focusTokenId === token.id ? "bg-selected" : "bg-canvas",
                       )}
                     >
                       <button
                         type="button"
-                        title={token.description || "Open in Tokens"}
+                        title={`${token.path}${token.description ? ` — ${token.description}` : ""}`}
                         onClick={() =>
                           navigate({ view: "tokens", setId: "semantic", tokenId: token.id })
                         }
-                        className="block max-w-full text-left font-mono text-[13px] text-fg hover:text-accent-fg sm:truncate"
+                        className="block max-w-full truncate text-left font-mono text-xs text-fg hover:text-accent-fg"
                       >
-                        {/* Narrow screens wrap long paths after a dot instead of truncating. */}
-                        {token.path.split(".").map((segment, index, segments) => (
-                          <Fragment key={index}>
-                            {segment}
-                            {index < segments.length - 1 && (
-                              <>
-                                .<wbr />
-                              </>
-                            )}
-                          </Fragment>
-                        ))}
+                        {token.path}
                       </button>
                     </td>
-                    {visibleBrands.map((brand) => {
-                      const key = `${brand.id}:${token.id}`;
-                      return (
-                        <MappingCell
-                          key={brand.id}
-                          brand={brand}
-                          token={token}
-                          raw={data.mappings[brand.id]?.[token.id] ?? ""}
-                          resolution={resolutions.get(key)!}
-                          issue={cellIssues.get(key)}
-                          highlighted={selectedBrand?.id === brand.id || focused}
-                          active={picker?.brandId === brand.id && picker.tokenId === token.id}
-                          onOpen={(anchor) =>
-                            setPicker({ brandId: brand.id, tokenId: token.id, anchor })
-                          }
-                        />
-                      );
-                    })}
-                    <td
-                      className={cn(
-                        "border-b border-l border-line",
-                        focused ? "bg-selected" : "bg-canvas",
-                      )}
-                    />
+                    {visibleColumns.map((column) => (
+                      <MappingCell
+                        key={column.key}
+                        brand={{ ...column.brand, name: column.name }}
+                        token={token}
+                        raw={column.project.mappings[column.brand.id]?.[token.id] ?? ""}
+                        resolution={column.resolutions.get(token.id)!}
+                        issue={column.issues.get(token.id)}
+                        highlighted={
+                          nav.focusTokenId === token.id ||
+                          (group === "brand"
+                            ? nav.brandId === column.brand.id
+                            : selectedMode === column.modeId)
+                        }
+                        active={picker?.column === column.key && picker.tokenId === token.id}
+                        onOpen={(anchor) =>
+                          setPicker({ column: column.key, tokenId: token.id, anchor })
+                        }
+                      />
+                    ))}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {rows.length === 0 && (
+                ))}
+              </tbody>
+            </table>
+          )}
+          {(!columns.length || !rows.length) && (
             <EmptyState
-              icon={<Search size={18} />}
-              title="No semantic tokens match"
+              icon={<SwatchBook size={20} />}
+              title={!columns.length ? "Add your first theme option" : "No semantic tokens yet"}
               action={
                 <Button
-                  onClick={() => {
-                    setQuery("");
-                    setIssuesOnly(false);
-                  }}
+                  onClick={() =>
+                    !columns.length ? addOption() : navigate({ view: "tokens", setId: "semantic" })
+                  }
                 >
-                  Clear filters
+                  {!columns.length ? "Add option" : "Go to Tokens"}
                 </Button>
               }
             >
-              Try a different token name or description.
+              Theme options show how your semantic tokens resolve.
             </EmptyState>
           )}
         </div>
       </section>
-
-      {picker && pickerBrand && pickerToken && (
+      {picker && pickerColumn && pickerToken && (
         <Popover anchor={picker.anchor} open onClose={() => setPicker(null)} width={380}>
           <ReferencePicker
-            data={data}
-            brand={pickerBrand}
+            data={pickerColumn.project}
+            brand={pickerColumn.brand}
             token={pickerToken}
-            current={data.mappings[pickerBrand.id]?.[pickerToken.id] ?? ""}
-            resolution={resolutions.get(`${pickerBrand.id}:${pickerToken.id}`)!}
-            onSelect={(reference) => applyMapping(pickerBrand, pickerToken, reference)}
+            current={pickerColumn.project.mappings[pickerColumn.brand.id]?.[pickerToken.id] ?? ""}
+            resolution={pickerColumn.resolutions.get(pickerToken.id)!}
+            onSelect={(reference) => {
+              edit(
+                (d) =>
+                  setModeMapping(
+                    d,
+                    pickerColumn.modeId,
+                    pickerColumn.brand.id,
+                    pickerToken.id,
+                    reference,
+                  ),
+                {
+                  kind: "edit",
+                  message: `Updated ${pickerToken.path}`,
+                  detail: `${pickerColumn.brand.name} / ${pickerColumn.modeId ? pickerColumn.name : "Base"}`,
+                },
+              );
+              setPicker(null);
+              toast("Mapping updated");
+            }}
             onInherit={
-              modeId
+              pickerColumn.modeId
                 ? () => {
-                    edit((d) => clearModeMapping(d, modeId, pickerBrand.id, pickerToken.id), {
-                      kind: "edit",
-                      message: `Restored base mapping for ${pickerToken.path}`,
-                    });
+                    edit(
+                      (d) =>
+                        clearModeMapping(
+                          d,
+                          pickerColumn.modeId,
+                          pickerColumn.brand.id,
+                          pickerToken.id,
+                        ),
+                      {
+                        kind: "edit",
+                        message: `Restored base mapping for ${pickerToken.path}`,
+                        detail: pickerColumn.name,
+                      },
+                    );
                     setPicker(null);
                   }
                 : undefined
@@ -498,159 +468,248 @@ export function ThemesView() {
           />
         </Popover>
       )}
-
-      <Menu anchor={groupAnchor} onClose={() => setGroupAnchor(null)} width={230}>
+      <Menu anchor={groupAnchor} onClose={() => setGroupAnchor(null)} width={200}>
         <MenuItem
           icon={<Plus size={14} />}
           onSelect={() => {
             setGroupAnchor(null);
-            setDialog({ mode: "add" });
+            addOption();
           }}
         >
-          Add brand
+          Add option
         </MenuItem>
         <MenuItem
-          icon={<TriangleAlert size={14} />}
-          disabled={cellIssues.size === 0}
+          icon={<Clock size={14} />}
           onSelect={() => {
             setGroupAnchor(null);
-            setIssuesOnly(true);
+            navigate({ view: "activity" });
           }}
         >
-          Show tokens with issues
+          History
         </MenuItem>
         <MenuItem
           icon={<SwatchBook size={14} />}
-          disabled={hidden.length === 0}
           onSelect={() => {
             setGroupAnchor(null);
-            setHidden([]);
+            setHidden((current) => current.filter((id) => !id.startsWith(`${group}:`)));
           }}
         >
-          Show all brands
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          icon={<FileJson size={14} />}
-          onSelect={() => {
-            setGroupAnchor(null);
-            navigate({ view: "exports", exportTarget: "dtcg" });
-          }}
-        >
-          View DTCG output
+          Show all options
         </MenuItem>
       </Menu>
-
       <Menu anchor={columnsAnchor} onClose={() => setColumnsAnchor(null)} width={220} align="end">
-        <MenuLabel>Visible brands</MenuLabel>
-        {data.brands.map((brand) => {
-          const visible = !hidden.includes(brand.id);
-          return (
-            <MenuItem
-              key={brand.id}
-              icon={visible ? <Check size={14} /> : <span className="size-3.5" />}
-              disabled={visible && visibleBrands.length <= 1}
-              onSelect={() => toggleColumn(brand.id)}
-            >
-              <span className="flex items-center gap-2">
-                <span className="size-2 rounded-full" style={{ backgroundColor: brand.color }} />
-                {brand.name}
-              </span>
-            </MenuItem>
-          );
-        })}
+        <MenuLabel>Visible themes</MenuLabel>
+        {columns.map((column) => (
+          <MenuItem
+            key={column.key}
+            icon={
+              !hidden.includes(column.key) ? <Check size={14} /> : <span className="size-3.5" />
+            }
+            disabled={!hidden.includes(column.key) && visibleColumns.length <= 1}
+            onSelect={() => toggleColumn(column.key)}
+          >
+            {column.name}
+          </MenuItem>
+        ))}
       </Menu>
-
       <Menu
         anchor={columnMenu?.anchor ?? null}
         onClose={() => setColumnMenu(null)}
-        width={210}
+        width={200}
         align="end"
       >
-        {columnBrand && (
+        {menuColumn && (
           <>
-            <MenuItem
-              icon={<Pencil size={14} />}
-              onSelect={() => {
-                setColumnMenu(null);
-                setDialog({ mode: "edit", brandId: columnBrand.id });
-              }}
-            >
-              Edit brand
-            </MenuItem>
+            {(group === "brand" || menuColumn.modeId) && (
+              <MenuItem
+                icon={<Pencil size={14} />}
+                onSelect={() => {
+                  setColumnMenu(null);
+                  setDialog({
+                    action: "edit",
+                    group,
+                    id: group === "brand" ? menuColumn.brand.id : menuColumn.modeId,
+                  });
+                }}
+              >
+                Edit option
+              </MenuItem>
+            )}
+            {group === "brand" && (
+              <MenuItem
+                icon={<Layers size={14} />}
+                onSelect={() => {
+                  setColumnMenu(null);
+                  setLayersBrand(menuColumn.brand.id);
+                }}
+              >
+                Token sets
+              </MenuItem>
+            )}
             <MenuItem
               icon={<EyeOff size={14} />}
-              disabled={visibleBrands.length <= 1}
+              disabled={visibleColumns.length <= 1}
               onSelect={() => {
                 setColumnMenu(null);
-                toggleColumn(columnBrand.id);
+                toggleColumn(menuColumn.key);
               }}
             >
               Hide column
             </MenuItem>
-            <MenuSeparator />
-            <MenuItem
-              danger
-              icon={<Trash2 size={14} />}
-              disabled={data.brands.length <= 1}
-              onSelect={() => {
-                setColumnMenu(null);
-                setDialog({ mode: "delete", brandId: columnBrand.id });
-              }}
-            >
-              Delete brand
-            </MenuItem>
+            {(group === "brand" || menuColumn.modeId) && (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  danger
+                  icon={<Trash2 size={14} />}
+                  disabled={group === "brand" && data.brands.length <= 1}
+                  onSelect={() => {
+                    setColumnMenu(null);
+                    setDialog({
+                      action: "delete",
+                      group,
+                      id: group === "brand" ? menuColumn.brand.id : menuColumn.modeId,
+                    });
+                  }}
+                >
+                  Delete option
+                </MenuItem>
+              </>
+            )}
           </>
         )}
       </Menu>
-
-      {dialog?.mode === "add" && <BrandDialog onClose={() => setDialog(null)} />}
-      {dialog?.mode === "edit" && dialogBrand && (
+      {layerBrand && <SetLayers brand={layerBrand} onClose={() => setLayersBrand(null)} />}
+      {dialog?.group === "brand" && dialog.action === "add" && (
+        <BrandDialog onClose={() => setDialog(null)} />
+      )}
+      {dialog?.group === "brand" && dialog.action === "edit" && dialogBrand && (
         <BrandDialog
           brand={dialogBrand}
           onClose={() => setDialog(null)}
-          onDelete={() => setDialog({ mode: "delete", brandId: dialogBrand.id })}
+          onDelete={() => setDialog({ ...dialog, action: "delete" })}
         />
       )}
-      {dialog?.mode === "delete" && dialogBrand && (
+      {dialog?.group === "brand" && dialog.action === "delete" && dialogBrand && (
         <Modal
           open
           onClose={() => setDialog(null)}
           title={`Delete ${dialogBrand.name}?`}
-          description="The brand and its mappings are removed from this branch. Its primitive set is kept."
           footer={
             <>
               <Button onClick={() => setDialog(null)}>Cancel</Button>
               <Button
                 variant="danger"
                 onClick={() => {
-                  const name = dialogBrand.name;
                   edit((d) => removeBrand(d, dialogBrand.id), {
                     kind: "edit",
-                    message: `Deleted brand ${name}`,
-                    detail: `${pluralize(Object.values(data.mappings[dialogBrand.id] ?? {}).filter(Boolean).length, "mapping")} removed`,
+                    message: `Deleted brand ${dialogBrand.name}`,
                   });
                   if (nav.brandId === dialogBrand.id) navigate({ brandId: null });
+                  setHidden([]);
                   setDialog(null);
-                  toast(`Deleted ${name}`);
+                  toast("Option deleted");
                 }}
               >
-                <Trash2 size={14} />
-                Delete brand
+                Delete option
               </Button>
             </>
           }
         >
-          <p className="text-[13px] leading-relaxed text-fg-muted">
-            {pluralize(
-              Object.values(data.mappings[dialogBrand.id] ?? {}).filter(Boolean).length,
-              "mapping",
-            )}{" "}
-            will be removed. You can review the change before pushing it to your repository.
+          <p className="text-sm leading-6 text-fg-muted">
+            This removes the option and its mappings from the current draft. Its token sets are
+            kept.
           </p>
         </Modal>
       )}
+      {dialog?.group === "mode" && (
+        <ModeOptionDialog
+          key={`${dialog.action}:${dialog.id ?? "new"}`}
+          dialog={dialog}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function ModeOptionDialog({ dialog, onClose }: { dialog: OptionDialog; onClose: () => void }) {
+  const { data, edit } = useStore();
+  const { toast } = useUI();
+  const existing = data.modes?.find((mode) => mode.id === dialog.id);
+  const [name, setName] = useState(existing?.name ?? "");
+  const trimmed = name.trim();
+  const duplicate =
+    trimmed.toLowerCase() === "base" ||
+    data.modes?.some(
+      (mode) => mode.id !== existing?.id && mode.name.toLowerCase() === trimmed.toLowerCase(),
+    );
+  const deleting = dialog.action === "delete";
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!deleting && (!trimmed || duplicate)) return;
+    edit(
+      (d) => ({
+        ...d,
+        modes: deleting
+          ? d.modes?.filter((mode) => mode.id !== existing?.id)
+          : existing
+            ? d.modes?.map((mode) => (mode.id === existing.id ? { ...mode, name: trimmed } : mode))
+            : [...(d.modes ?? []), { id: uid("mode"), name: trimmed, mappings: {} }],
+      }),
+      {
+        kind: "edit",
+        message: deleting
+          ? `Deleted mode ${existing?.name}`
+          : `${existing ? "Updated" : "Added"} mode ${trimmed}`,
+      },
+    );
+    toast(deleting ? "Option deleted" : "Option saved");
+    onClose();
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        deleting
+          ? `Delete ${existing?.name}?`
+          : existing
+            ? `Edit ${existing.name}`
+            : "Add mode option"
+      }
+    >
+      <form onSubmit={submit} className="space-y-5">
+        {deleting ? (
+          <p className="text-sm leading-6 text-fg-muted">
+            This removes the mode and its overrides from the current draft. Base mappings are kept.
+          </p>
+        ) : (
+          <Field
+            label="Name"
+            hint="Values inherit from Base until you change a mapping."
+            error={duplicate ? "An option with this name already exists." : null}
+          >
+            <TextInput
+              autoFocus
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="e.g. Dark"
+            />
+          </Field>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            type="submit"
+            variant={deleting ? "danger" : "primary"}
+            disabled={!deleting && (!trimmed || duplicate)}
+          >
+            {deleting ? "Delete option" : existing ? "Save option" : "Add option"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -677,12 +736,8 @@ function MappingCell({
   return (
     <td
       className={cn(
-        "h-10 border-b border-l border-line px-2 transition-colors",
-        active
-          ? "bg-selected"
-          : highlighted
-            ? "bg-hover"
-            : "bg-canvas group-hover:bg-hover",
+        "h-11 border-b border-l border-line px-3 transition-colors",
+        active ? "bg-selected" : highlighted ? "bg-hover" : "bg-canvas group-hover:bg-hover",
       )}
     >
       <button
@@ -749,14 +804,14 @@ function ReferencePicker({
   const options = useMemo(() => {
     const context = brandContext(data, brand);
     const primitives = (set?.tokens ?? [])
-      .filter((t) => t.type === token.type)
+      .filter((t) => compatibleTypes(t.type, token.type))
       .map((t) => ({
         path: t.path,
         group: set?.name ?? "",
         resolution: resolveValue(context, t.value, t.type, [t.path]),
       }));
     const semantics = data.semantic
-      .filter((t) => t.type === token.type && t.id !== token.id)
+      .filter((t) => compatibleTypes(t.type, token.type) && t.id !== token.id)
       .map((t) => ({
         path: t.path,
         group: "semantic",
@@ -894,9 +949,7 @@ function ReferencePicker({
           <>
             <ResolutionChain resolution={resolution} />
             {resolution.error && (
-              <p className="mt-1 text-xs leading-relaxed text-danger">
-                {resolution.error.message}
-              </p>
+              <p className="mt-1 text-xs leading-relaxed text-danger">{resolution.error.message}</p>
             )}
           </>
         ) : (
@@ -1043,7 +1096,7 @@ function BrandDialog({
     <Modal
       open
       onClose={onClose}
-      title={editing ? `Edit ${brand?.name}` : "Add brand"}
+      title={editing ? `Edit ${brand?.name}` : "Add brand option"}
       description={
         editing
           ? "Brands select a primitive set; the shared semantic layer resolves against it."
@@ -1122,7 +1175,7 @@ function BrandDialog({
           <div className="flex gap-2">
             <Button onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="primary">
-              {editing ? "Save brand" : "Add brand"}
+              {editing ? "Save option" : "Add option"}
             </Button>
           </div>
         </div>

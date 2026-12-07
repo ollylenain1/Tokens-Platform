@@ -1,4 +1,5 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { Changelog } from "./components/Changelog";
 import { CommandPalette } from "./components/CommandPalette";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
@@ -31,17 +32,24 @@ function Shell() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const openChangelog = useCallback(() => {
+    setDrawerOpen(false);
+    setPaletteOpen(false);
+    setChangelogOpen(true);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        if (changelogOpen) return;
         setPaletteOpen((open) => !open);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [changelogOpen]);
 
   useEffect(() => {
     if (tablet) setDrawerOpen(false);
@@ -70,6 +78,7 @@ function Shell() {
           showToggle={desktop}
           onToggle={() => setCollapsed((value) => !value)}
           onOpenPalette={() => setPaletteOpen(true)}
+          onOpenChangelog={openChangelog}
         />
       )}
       {!tablet && drawerOpen && (
@@ -88,6 +97,7 @@ function Shell() {
                 setPaletteOpen(true);
               }}
               onNavigate={() => setDrawerOpen(false)}
+              onOpenChangelog={openChangelog}
             />
           </div>
         </div>
@@ -147,7 +157,12 @@ function Shell() {
           )}
         </main>
       </div>
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onOpenChangelog={openChangelog}
+      />
+      <Changelog open={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <Toaster />
     </div>
   );

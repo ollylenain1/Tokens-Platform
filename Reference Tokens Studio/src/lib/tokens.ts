@@ -1,25 +1,8 @@
 import { validColor, rgba, colorHex } from "./colors";
 import type { ShadowValue, TokenType, TokenValue } from "./types";
 
-export const TOKEN_TYPES: TokenType[] = [
-  "color",
-  "dimension",
-  "fontFamily",
-  "fontWeight",
-  "number",
-  "duration",
-  "shadow",
-];
-
-export const TYPE_LABELS: Record<TokenType, string> = {
-  color: "Color",
-  dimension: "Dimension",
-  fontFamily: "Font family",
-  fontWeight: "Font weight",
-  number: "Number",
-  duration: "Duration",
-  shadow: "Shadow",
-};
+export { TOKEN_TYPES, TYPE_LABELS } from "./tokenCatalog";
+import { tokenValueProblem, defaultTokenValue, valueObject, tokenCssValue } from "./tokenCatalog";
 
 const REF_RE = /^\{([^{}\s]+)\}$/;
 const HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -79,39 +62,7 @@ export function validatePath(path: string): string | null {
   return null;
 }
 
-export function validateLiteral(type: TokenType, value: TokenValue): string | null {
-  if (type === "shadow") {
-    if (typeof value === "string") return "Shadow tokens need a composite value.";
-    if (!validColor(value.color) && !isReference(value.color)) return "Use a valid CSS colour.";
-    for (const key of ["offsetX", "offsetY", "blur", "spread"] as const) {
-      if (!DIMENSION_RE.test(value[key].trim())) return `Shadow ${key} must be a px or rem value.`;
-    }
-    return null;
-  }
-  if (typeof value !== "string") return "Expected a single value.";
-  const v = value.trim();
-  switch (type) {
-    case "color":
-      return validColor(v) ? null : "Use a CSS colour such as #3b82f6 or oklch(0.6 0.2 250).";
-    case "dimension":
-      return DIMENSION_RE.test(v) ? null : "Use a px or rem value such as 8px.";
-    case "duration":
-      return DURATION_RE.test(v) ? null : "Use ms or s, such as 150ms.";
-    case "fontWeight": {
-      if (/^\d+$/.test(v)) {
-        const weight = Number(v);
-        return weight >= 1 && weight <= 1000 ? null : "Font weight must be between 1 and 1000.";
-      }
-      return Object.prototype.hasOwnProperty.call(FONT_WEIGHT_KEYWORDS, v.toLowerCase())
-        ? null
-        : "Use a number (400) or keyword (bold).";
-    }
-    case "fontFamily":
-      return v ? null : "Enter a font family.";
-    case "number":
-      return v !== "" && Number.isFinite(Number(v)) ? null : "Enter a number.";
-  }
-}
+export const validateLiteral = tokenValueProblem;
 
 export function fontWeightNumber(value: string): number {
   const v = value.trim();
@@ -136,30 +87,18 @@ export function shadowToCss(shadow: ShadowValue): string {
   return `${shadow.offsetX} ${shadow.offsetY} ${shadow.blur} ${shadow.spread} ${shadow.color}`;
 }
 
+export function isShadowValue(value: unknown): value is ShadowValue {
+  return (
+    valueObject(value) &&
+    ["color", "offsetX", "offsetY", "blur", "spread"].every((key) => typeof value[key] === "string")
+  );
+}
 export function formatValue(value: TokenValue | null | undefined): string {
   if (value == null || value === "") return "—";
-  if (typeof value === "string") return value;
-  return shadowToCss(value);
+  if (isShadowValue(value)) return shadowToCss(value);
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
-
-export function defaultValueFor(type: TokenType): TokenValue {
-  switch (type) {
-    case "color":
-      return "#7c7c86";
-    case "dimension":
-      return "8px";
-    case "duration":
-      return "150ms";
-    case "fontWeight":
-      return "400";
-    case "fontFamily":
-      return "Inter";
-    case "number":
-      return "1";
-    case "shadow":
-      return { color: "#00000033", offsetX: "0px", offsetY: "4px", blur: "12px", spread: "0px" };
-  }
-}
+export const defaultValueFor = defaultTokenValue;
 
 export function slugify(input: string): string {
   return input

@@ -1,3 +1,4 @@
+import { isShadowValue } from "../lib/tokens";
 import {
   Fragment,
   useEffect,
@@ -48,7 +49,8 @@ export function Button({
         "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors disabled:pointer-events-none disabled:opacity-40",
         size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-8 px-3 text-sm",
         variant === "primary" && "bg-action text-on-action hover:bg-action-hover",
-        variant === "secondary" && "border border-line-strong text-fg hover:bg-hover",
+        variant === "secondary" &&
+          "border border-control-line bg-control text-fg hover:border-line-hover hover:bg-hover",
         variant === "ghost" && "text-fg-muted hover:bg-hover hover:text-fg",
         variant === "danger" &&
           "border border-danger-line bg-danger-subtle text-danger hover:bg-danger-hover",
@@ -109,10 +111,7 @@ export function Swatch({
   return (
     <span
       aria-hidden
-      className={cn(
-        "inline-block shrink-0 rounded-full shadow-swatch",
-        className,
-      )}
+      className={cn("inline-block shrink-0 rounded-full shadow-swatch", className)}
       style={{ width: size, height: size, backgroundColor: color }}
     />
   );
@@ -148,7 +147,7 @@ export function ValuePreview({
 }) {
   if (value == null || type == null) return null;
   if (type === "color" && typeof value === "string") return <Swatch color={value} size={size} />;
-  if (type === "shadow" && typeof value !== "string")
+  if (type === "shadow" && isShadowValue(value))
     return <ShadowSwatch shadow={value} size={size + 2} />;
   return null;
 }
@@ -229,7 +228,7 @@ export const inputClass =
 
 /** Sticky header cell used by the dense token tables. */
 export const thClass =
-  "sticky top-0 z-20 h-9 border-b border-line bg-sunken px-3 text-left text-xs font-normal uppercase tracking-[0.02em] text-fg-muted";
+  "sticky top-0 z-20 h-9 border-b border-line bg-table-header px-3 text-left text-xs font-normal uppercase tracking-[0.02em] text-fg-muted";
 
 export function Field({
   label,
@@ -417,6 +416,9 @@ export function Modal({
   children,
   footer,
   width = 480,
+  presentation = "modal",
+  tabs,
+  scrollable = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -425,6 +427,9 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   width?: number;
+  presentation?: "modal" | "drawer";
+  tabs?: ReactNode;
+  scrollable?: boolean;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -447,6 +452,11 @@ export function Modal({
       ].filter((el) => el.getClientRects().length > 0);
     if (!dialog.contains(document.activeElement)) (controls()[0] ?? dialog).focus();
     const onKey = (event: KeyboardEvent) => {
+      if (
+        Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).slice(-1)[0] !==
+        dialog
+      )
+        return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -484,7 +494,13 @@ export function Modal({
   if (!open) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-overlay p-4 pt-[8vh] animate-fade"
+      className={
+        presentation === "drawer"
+          ? "fixed inset-0 z-50 flex justify-end bg-overlay p-0 sm:p-2 animate-fade"
+          : scrollable
+            ? "fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4 py-6 animate-fade"
+            : "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-overlay p-4 pt-[8vh] animate-fade"
+      }
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -495,12 +511,25 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full rounded-xl border border-line-strong bg-sidebar shadow-dialog animate-pop"
+        className={
+          presentation === "drawer"
+            ? "flex h-full w-full min-w-0 flex-col border border-line-strong bg-sidebar shadow-dialog sm:rounded-xl animate-drawer-right"
+            : scrollable
+              ? "flex max-h-[calc(100dvh-3rem)] w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line-strong bg-sidebar shadow-dialog animate-pop"
+              : "w-full rounded-xl border border-line-strong bg-sidebar shadow-dialog animate-pop"
+        }
         style={{ maxWidth: width }}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-[15px] font-medium text-fg">
+            <h2
+              id={titleId}
+              className={
+                presentation === "drawer"
+                  ? "text-xl font-semibold text-fg"
+                  : "text-[15px] font-medium text-fg"
+              }
+            >
               {title}
             </h2>
             {description && (
@@ -511,9 +540,20 @@ export function Modal({
             <X size={16} />
           </IconButton>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        {tabs}
+        <div
+          className={
+            presentation === "drawer"
+              ? "min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+              : scrollable
+                ? "min-h-0 flex-1 overflow-y-auto px-5 py-5"
+                : "px-5 py-4"
+          }
+        >
+          {children}
+        </div>
         {footer && (
-          <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3">
             {footer}
           </div>
         )}
@@ -655,9 +695,7 @@ export function MenuItem({
       onClick={onSelect}
       className={cn(
         "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-40",
-        danger
-          ? "text-danger hover:bg-danger-hover"
-          : "text-fg-nav hover:bg-hover hover:text-fg",
+        danger ? "text-danger hover:bg-danger-hover" : "text-fg-nav hover:bg-hover hover:text-fg",
       )}
     >
       {icon && (
@@ -748,12 +786,7 @@ export function TreeGroup({
 }) {
   const content = (
     <>
-      <Folder
-        size={16}
-        fill="currentColor"
-        strokeWidth={1.25}
-        className="shrink-0 text-fg-nav"
-      />
+      <Folder size={16} fill="currentColor" strokeWidth={1.25} className="shrink-0 text-fg-nav" />
       <span className="flex-1 truncate text-left">{label}</span>
       {color && (
         <span className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
@@ -762,7 +795,7 @@ export function TreeGroup({
     </>
   );
   const rowClass = cn(
-    "flex h-7 w-full items-center gap-2 rounded-md px-2 text-sm transition-colors",
+    "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm transition-colors",
     active ? "bg-raised text-fg" : "text-fg-muted",
   );
   return (
@@ -811,10 +844,8 @@ export function TreeItem({
       onClick={onClick}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "relative z-10 flex h-7 w-full items-center gap-2 rounded-md pl-[22px] pr-2 text-left text-sm transition-colors",
-        active
-          ? "bg-raised font-medium text-fg"
-          : "text-fg-muted hover:bg-hover hover:text-fg",
+        "relative z-10 flex h-8 w-full items-center gap-2 rounded-md pl-[22px] pr-2 text-left text-sm transition-colors",
+        active ? "bg-raised font-medium text-fg" : "text-fg-muted hover:bg-hover hover:text-fg",
       )}
     >
       <span className="min-w-0 flex-1 truncate">{children}</span>

@@ -1,3 +1,4 @@
+import { toTokenDocument, storageType, typeExtensions, tokenCssValue } from "./tokenCatalog";
 import { composedSet, brandSetIds } from "./sets";
 import { validColor, colorDocument } from "./colors";
 import type {
@@ -51,43 +52,7 @@ function dtcgDimension(value: string): unknown {
 }
 
 /** Converts authoring values to DTCG 2025.10 value objects. Aliases stay as `{path}` strings. */
-export function toDtcgValue(type: TokenType, value: TokenValue): unknown {
-  if (typeof value !== "string") {
-    return {
-      color: isReference(value.color)
-        ? value.color
-        : validColor(value.color)
-          ? dtcgColor(value.color)
-          : value.color,
-      offsetX: dtcgDimension(value.offsetX),
-      offsetY: dtcgDimension(value.offsetY),
-      blur: dtcgDimension(value.blur),
-      spread: dtcgDimension(value.spread),
-    };
-  }
-  const v = value.trim();
-  if (isReference(v)) return v;
-  switch (type) {
-    case "color":
-      return validColor(v) ? dtcgColor(v) : v;
-    case "dimension":
-      return dtcgDimension(v);
-    case "duration": {
-      const match = /^((?:\d+|\d*\.\d+))(ms|s)$/.exec(v);
-      return match ? { value: Number(match[1]), unit: match[2] } : v;
-    }
-    case "fontWeight":
-      return /^\d+$/.test(v) ? Number(v) : v;
-    case "number":
-      return Number.isFinite(Number(v)) ? Number(v) : v;
-    case "fontFamily":
-      return v.includes(",")
-        ? v.split(",").map((part) => part.trim().replace(/^["']|["']$/g, ""))
-        : v;
-    default:
-      return v;
-  }
-}
+export const toDtcgValue = toTokenDocument;
 
 function insertToken(root: Json, path: string, leaf: Json): boolean {
   const segments = path.split(".");
@@ -116,10 +81,11 @@ function tokenLeaf(
   description: string,
   meta?: { deprecated?: boolean | string; extensions?: Record<string, unknown> },
 ): Json {
-  const leaf: Json = { $type: type, $value: toDtcgValue(type, value) };
+  const leaf: Json = { $type: storageType(type), $value: toDtcgValue(type, value) };
   if (description) leaf.$description = description;
   if (meta?.deprecated !== undefined) leaf.$deprecated = meta.deprecated;
-  if (meta?.extensions) leaf.$extensions = meta.extensions;
+  const extensions = typeExtensions(type, meta?.extensions);
+  if (extensions) leaf.$extensions = extensions;
   return leaf;
 }
 
@@ -277,9 +243,23 @@ export function dtcgExport(data: ProjectData, issues: Issue[]): DtcgExport {
 // ---------------------------------------------------------------------------
 // Figma variables
 
-type FigmaType = "COLOR" | "FLOAT" | "STRING";
+type FigmaType = "COLOR" | "FLOAT" | "STRING" | "BOOLEAN";
 
 const FIGMA_TYPES: Partial<Record<TokenType, FigmaType>> = {
+  boolean: "BOOLEAN",
+  asset: "STRING",
+  text: "STRING",
+  textCase: "STRING",
+  textDecoration: "STRING",
+  borderRadius: "FLOAT",
+  borderWidth: "FLOAT",
+  fontSize: "FLOAT",
+  letterSpacing: "FLOAT",
+  paragraphSpacing: "FLOAT",
+  size: "FLOAT",
+  space: "FLOAT",
+  opacity: "FLOAT",
+  lineHeight: "FLOAT",
   color: "COLOR",
   dimension: "FLOAT",
   number: "FLOAT",
@@ -341,7 +321,15 @@ function unsupportedReason(type: TokenType): string {
 }
 
 function figmaValue(type: TokenType, value: TokenValue): unknown {
+  if (type === "boolean") return value;
+  if (type === "fontFamily" && Array.isArray(value)) return value.join(", ");
+  if (typeof value === "number") return value;
   if (typeof value !== "string") return null;
+  if (storageType(type) === "dimension") {
+    const px = dimensionToPx(value);
+    return Number.isFinite(px) ? px : null;
+  }
+  if (storageType(type) === "number") return Number(value);
   switch (type) {
     case "color": {
       const { r, g, b, a } = parseHex(value);
@@ -412,6 +400,17 @@ export function figmaExport(
         });
         continue;
       }
+      const exportedValue = figmaValue(token.type, resolution.value);
+      if (exportedValue === null) {
+        excluded.push({
+          path: token.path,
+          collection: set.name,
+          kind: "unsupported",
+          reason:
+            "This value uses units or a shape that cannot be represented by a Figma variable.",
+        });
+        continue;
+      }
       const alias = typeof token.value === "string" && isReference(token.value);
       variables.push({
         tokenId: token.id,
@@ -421,7 +420,7 @@ export function figmaExport(
         description: token.description,
         modes: {
           default: {
-            value: figmaValue(token.type, resolution.value),
+            value: exportedValue,
             isAlias: alias,
             ...(alias
               ? { aliasTarget: slash(refPath(token.value as string)), aliasTargetCollection: id }
@@ -450,11 +449,13 @@ export function figmaExport(
     if (!context) return null;
     const resolution = resolveSemantic(data, context, brand, token);
     if (resolution.error || resolution.value == null) return null;
+    const exportedValue = figmaValue(token.type, resolution.value);
+    if (exportedValue === null) return null;
     const target = resolution.chain[1];
     const set = composedSet(data, brand);
     const targetsPrimitive = !!set?.tokens.some((t) => t.path === target);
     return {
-      value: figmaValue(token.type, resolution.value),
+      value: exportedValue,
       isAlias: !!target,
       ...(target
         ? {

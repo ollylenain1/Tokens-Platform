@@ -1,3 +1,4 @@
+import { compatibleTypes, mapTokenParts, isAlias } from "./tokenCatalog";
 import { composedSet, brandSetIds } from "./sets";
 import { modeProject } from "./themes";
 import type {
@@ -103,49 +104,46 @@ export function resolveValue(
   expected: TokenType,
   trail: string[],
 ): Resolution {
-  if (typeof raw === "string") {
-    const value = raw.trim();
-    if (!value) return fail(trail, "empty", "No reference mapped yet.");
-    if (isReference(value)) {
-      const target = refPath(value);
-      if (trail.includes(target)) {
-        return fail(
-          [...trail, target],
-          "cycle",
-          `Reference cycle: ${[...trail, target].join(" → ")}`,
-        );
-      }
-      const entry = context.entries.get(target);
-      if (!entry)
-        return fail([...trail, target], "missing", `${value} doesn’t exist in ${context.label}.`);
-      if (entry.type !== expected) {
-        return fail(
-          [...trail, target],
-          "type",
-          `${value} is a ${TYPE_LABELS[entry.type].toLowerCase()} token; expected ${TYPE_LABELS[expected].toLowerCase()}.`,
-        );
-      }
-      return resolveValue(context, entry.raw, entry.type, [...trail, target]);
+  if (isAlias(raw)) {
+    const target = refPath(raw);
+    if (trail.includes(target))
+      return fail(
+        [...trail, target],
+        "cycle",
+        `Reference cycle: ${[...trail, target].join(" → ")}`,
+      );
+    const entry = context.entries.get(target);
+    if (!entry)
+      return fail([...trail, target], "missing", `${raw} doesn’t exist in ${context.label}.`);
+    if (!compatibleTypes(entry.type, expected))
+      return fail(
+        [...trail, target],
+        "type",
+        `${raw} is a ${TYPE_LABELS[entry.type].toLowerCase()} token; expected ${TYPE_LABELS[expected].toLowerCase()}.`,
+      );
+    const resolved = resolveValue(context, entry.raw, entry.type, [...trail, target]);
+    if (resolved.error) return resolved;
+    const error = validateLiteral(expected, resolved.value);
+    return error ? fail(resolved.chain, "invalid", error) : { ...resolved, type: expected };
+  }
+  if (raw === "" && expected !== "text") return fail(trail, "empty", "No reference mapped yet.");
+  let nestedError: Resolution | null = null;
+  const resolvePart = (type: TokenType, part: unknown): unknown => {
+    if (isAlias(part)) {
+      const result = resolveValue(context, part, type, trail);
+      if (result.error) nestedError = result;
+      return result.value;
     }
-    const error = validateLiteral(expected, value);
-    return error
-      ? fail(trail, "invalid", error)
-      : { value, type: expected, chain: trail, error: null };
-  }
-
-  if (expected !== "shadow")
-    return fail(trail, "invalid", "Composite values are only supported for shadows.");
-  let color = raw.color.trim();
-  if (isReference(color)) {
-    const nested = resolveValue(context, color, "color", trail);
-    if (nested.error) return { ...nested, chain: trail };
-    color = nested.value as string;
-  }
-  const resolved = { ...raw, color };
-  const error = validateLiteral("shadow", resolved);
+    return mapTokenParts(type, part, (kind, child) =>
+      child === part ? child : resolvePart(kind, child),
+    );
+  };
+  const value = mapTokenParts(expected, raw, resolvePart) as TokenValue;
+  if (nestedError) return nestedError;
+  const error = validateLiteral(expected, value);
   return error
     ? fail(trail, "invalid", error)
-    : { value: resolved, type: "shadow", chain: trail, error: null };
+    : { value, type: expected, chain: trail, error: null };
 }
 
 export function resolvePrimitive(context: ResolveContext, token: PrimitiveToken): Resolution {

@@ -1,7 +1,43 @@
-import { useMemo, useState } from "react";
-import { FileJson, Plus } from "lucide-react";
+import {
+  TokenTypeSelect,
+  TokenValueEditor,
+  TokenTabs,
+  JsonValueInput,
+} from "../components/TokenValueEditor";
+import {
+  authoringType,
+  fromTokenDocument,
+  toTokenDocument,
+  typeExtensions,
+  storageType,
+  isTokenType,
+  defaultTokenValue,
+  tokenValueProblem,
+  valueObject,
+  compatibleTypes,
+  type TokenValue,
+  TYPE_LABELS,
+} from "../lib/tokenCatalog";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  ArrowUp,
+  ArrowDown,
+  FileJson,
+  MoreVertical,
+  PanelLeft,
+  Plus,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   Button,
+  CountBadge,
+  IconButton,
+  PanelHeader,
+  RefPill,
+  SidePanel,
+  TreeGroup,
+  TreeItem,
   Checkbox,
   Field,
   Modal,
@@ -40,26 +76,52 @@ export function NativeValue({ value, type }: { value: unknown; type: string }) {
       }
     }
   }
-  const text = valueText(value);
+  let display = value;
+  if (isTokenType(type)) {
+    try {
+      display = fromTokenDocument(type, value);
+    } catch {
+      /* Keep malformed source values inspectable. */
+    }
+  }
+  const text = valueText(display);
   return (
     <span className="inline-flex max-w-full items-center gap-2" title={text}>
       {colour && <Swatch color={colour} />}
-      <code className="truncate text-xs">{text}</code>
+      {typeof value === "string" && /^\{[^{}]+\}$/.test(value) ? (
+        <RefPill>{text}</RefPill>
+      ) : (
+        <code className="truncate text-[13px]">{text}</code>
+      )}
     </span>
   );
 }
+const displayType = (token: NativeToken) =>
+  authoringType(token.type, token.extensions) ?? token.type;
+const typeLabel = (type: string) => (isTokenType(type) ? TYPE_LABELS[type] : type);
 export function NativeTokenTable({
   tokens,
   onSelect,
   resolved,
   onBulk,
+  studio = false,
+  title = "All tokens",
+  actions,
+  folder = "",
 }: {
   tokens: NativeToken[];
+  studio?: boolean;
+  title?: string;
+  actions?: ReactNode;
+  folder?: string;
   onSelect?: (token: NativeToken) => void;
   resolved?: Map<string, NativeToken>;
   onBulk?: (tokens: NativeToken[], action: NativeBulkAction, reason: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [descending, setDescending] = useState(false);
   const [type, setType] = useState("");
   const [page, setPage] = useState(0);
   const [lifecycle, setLifecycle] = useState("");
@@ -84,60 +146,105 @@ export function NativeTokenTable({
       setBulkError(error instanceof Error ? error.message : "Could not update these tokens.");
     }
   }
-  const types = useMemo(() => [...new Set(tokens.map((token) => token.type))].sort(), [tokens]);
+  const types = useMemo(
+    () =>
+      [...new Set(tokens.map(displayType))].sort((a, b) =>
+        typeLabel(a).localeCompare(typeLabel(b)),
+      ),
+    [tokens],
+  );
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return tokens.filter(
-      (t) =>
-        (!type || t.type === type) &&
-        (!lifecycle || (lifecycle === "deprecated" ? !!t.deprecated : !t.deprecated)) &&
-        (!term ||
-          [t.path, t.description, valueText(t.value)].some((v) => v.toLowerCase().includes(term))),
-    );
-  }, [query, tokens, type, lifecycle]);
+    return tokens
+      .filter(
+        (t) =>
+          (!type || displayType(t) === type) &&
+          (!lifecycle || (lifecycle === "deprecated" ? !!t.deprecated : !t.deprecated)) &&
+          (!term ||
+            [t.path, t.description, valueText(t.value)].some((v) =>
+              v.toLowerCase().includes(term),
+            )),
+      )
+      .sort(
+        (a, b) =>
+          (a.path.localeCompare(b.path) || a.file.localeCompare(b.file)) * (descending ? -1 : 1),
+      );
+  }, [query, tokens, type, lifecycle, descending]);
   const pageSize = 60;
   const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
   const first = activePage * pageSize;
   return (
-    <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput
-          className="min-w-40 flex-1"
-          value={query}
-          onChange={(v) => {
-            setQuery(v);
-            setPage(0);
-          }}
-          placeholder="Search token names, values or descriptions"
-        />
-        <Select
-          aria-label="Filter by token type"
-          value={type}
-          onChange={(e) => {
-            setType(e.target.value);
-            setPage(0);
-          }}
+    <div className={studio ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0 space-y-3"}>
+      {studio && (
+        <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <h1 className="mr-auto truncate text-base font-medium">{title}</h1>
+          <IconButton
+            label="Search repository tokens"
+            aria-expanded={searchOpen}
+            className="size-8 border border-control-line bg-control"
+            onClick={() => setSearchOpen(!searchOpen)}
+          >
+            <Search size={17} />
+          </IconButton>
+          <IconButton
+            label="Filter repository tokens"
+            aria-expanded={filtersOpen}
+            className="size-8 border border-control-line bg-control"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontal size={17} />
+          </IconButton>
+          {actions}
+        </div>
+      )}
+      {(!studio || searchOpen || filtersOpen || query || type || lifecycle) && (
+        <div
+          className={
+            studio
+              ? "flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2"
+              : "flex flex-wrap items-center gap-2"
+          }
         >
-          <option value="">All types</option>
-          {types.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </Select>
-        <Select
-          aria-label="Filter by lifecycle status"
-          value={lifecycle}
-          onChange={(e) => {
-            setLifecycle(e.target.value);
-            setPage(0);
-          }}
-        >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="deprecated">Deprecated</option>
-        </Select>
-      </div>
+          <SearchInput
+            className="min-w-40 flex-1"
+            value={query}
+            onChange={(v) => {
+              setQuery(v);
+              setPage(0);
+            }}
+            placeholder="Search token names, values or descriptions"
+          />
+          <Select
+            aria-label="Filter by token type"
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">All types</option>
+            {types.map((t) => (
+              <option key={t} value={t}>
+                {typeLabel(t)}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Filter by lifecycle status"
+            value={lifecycle}
+            onChange={(e) => {
+              setLifecycle(e.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="deprecated">Deprecated</option>
+          </Select>
+        </div>
+      )}
       {onBulk && !!selected.length && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line-strong p-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
           <span className="mr-auto text-sm">{selected.length} selected</span>
           <Button size="sm" onClick={() => beginBulk("deprecate")}>
             Deprecate
@@ -153,14 +260,19 @@ export function NativeTokenTable({
           </Button>
         </div>
       )}
-      <div className="overflow-x-auto rounded-lg border border-line-strong">
-        <table className="w-full table-fixed text-left text-sm">
-          <thead className="bg-sidebar text-xs text-fg-subtle">
+      <div
+        className={
+          studio ? "min-h-0 flex-1 overflow-auto" : "overflow-x-auto rounded-lg border border-line"
+        }
+      >
+        <table className="w-full min-w-[920px] table-fixed border-separate border-spacing-0 text-left text-[13px]">
+          <thead className="sticky top-0 z-10 bg-table-header text-xs uppercase text-fg-muted">
             <tr>
               {onBulk && (
                 <th scope="col" className="w-10 px-3 py-2">
                   <input
                     type="checkbox"
+                    className="size-3.5 accent-focus"
                     aria-label="Select all matching tokens"
                     disabled={!filtered.length}
                     checked={
@@ -177,18 +289,38 @@ export function NativeTokenTable({
                   />
                 </th>
               )}
-              <th scope="col" className="w-[41%] px-3 py-2 font-normal">
-                Token
+              <th
+                scope="col"
+                className="w-[20%] border-l border-line px-3 py-2 font-normal"
+                aria-sort={descending ? "descending" : "ascending"}
+              >
+                <button
+                  className="flex items-center gap-1 uppercase"
+                  onClick={() => setDescending(!descending)}
+                >
+                  Name {descending ? <ArrowDown size={13} /> : <ArrowUp size={13} />}
+                </button>
               </th>
-              <th scope="col" className="hidden w-[16%] px-3 py-2 font-normal md:table-cell">
+              <th scope="col" className="w-24 border-l border-line px-3 py-2 font-normal">
                 Type
               </th>
-              <th scope="col" className="px-3 py-2 font-normal">
-                {resolved ? "Authored value" : "Value"}
+              <th scope="col" className="w-[16%] border-l border-line px-3 py-2 font-normal">
+                Value
               </th>
               {resolved && (
-                <th scope="col" className="px-3 py-2 font-normal">
-                  Resolved value
+                <th scope="col" className="w-[16%] border-l border-line px-3 py-2 font-normal">
+                  Resolved
+                </th>
+              )}
+              <th scope="col" className="border-l border-line px-3 py-2 font-normal">
+                Description
+              </th>
+              <th scope="col" className="w-[18%] border-l border-line px-3 py-2 font-normal">
+                Set
+              </th>
+              {onSelect && (
+                <th className="w-10">
+                  <span className="sr-only">Actions</span>
                 </th>
               )}
             </tr>
@@ -197,12 +329,16 @@ export function NativeTokenTable({
             {filtered.slice(first, first + pageSize).map((token) => {
               const match = resolved?.get(token.path);
               return (
-                <tr key={tokenKey(token)} className="border-t border-line hover:bg-hover">
+                <tr
+                  key={tokenKey(token)}
+                  className={selection.has(tokenKey(token)) ? "bg-selected" : "hover:bg-hover"}
+                >
                   {onBulk && (
-                    <td className="px-3 py-2">
+                    <td className="h-10 border-b border-line px-3 py-2">
                       <input
                         type="checkbox"
-                        aria-label={"Select " + token.path}
+                        className="size-3.5 accent-focus"
+                        aria-label={"Select " + token.path + " in " + token.file}
                         checked={selection.has(tokenKey(token))}
                         onChange={(e) => {
                           const next = new Set(selection);
@@ -213,10 +349,10 @@ export function NativeTokenTable({
                       />
                     </td>
                   )}
-                  <td className="px-3 py-2">
+                  <td className="h-10 border-b border-line px-3 py-2">
                     {onSelect ? (
                       <button
-                        className="block w-full truncate text-left font-mono text-[13px] text-accent-fg hover:underline"
+                        className="block w-full truncate text-left font-mono text-[13px] text-fg hover:text-accent-fg"
                         title={token.path}
                         onClick={() => onSelect(token)}
                       >
@@ -236,19 +372,44 @@ export function NativeTokenTable({
                       </span>
                     )}
                   </td>
-                  <td className="hidden truncate px-3 py-2 text-xs text-fg-subtle md:table-cell">
-                    {token.type}
+                  <td className="truncate border-b border-l border-line px-3 py-2 text-fg-muted">
+                    {typeLabel(displayType(token))}
                   </td>
-                  <td className="overflow-hidden px-3 py-2 text-fg-muted">
+                  <td className="overflow-hidden border-b border-l border-line px-3 py-2 text-fg-muted">
                     <NativeValue type={token.type} value={token.value} />
                   </td>
                   {resolved && (
-                    <td className="overflow-hidden px-3 py-2 text-fg-muted">
+                    <td className="overflow-hidden border-b border-l border-line px-3 py-2 text-fg-muted">
                       {match && match.file === token.file ? (
                         <NativeValue type={match.type} value={match.value} />
                       ) : (
                         <span className="text-xs text-fg-dim">—</span>
                       )}
+                    </td>
+                  )}
+                  <td
+                    className="truncate border-b border-l border-line px-3 text-fg-subtle"
+                    title={token.description}
+                  >
+                    {token.description || "—"}
+                  </td>
+                  <td
+                    className="truncate border-b border-l border-line px-3 font-mono text-fg-muted"
+                    title={token.file}
+                  >
+                    {(folder && token.file.startsWith(folder + "/")
+                      ? token.file.slice(folder.length + 1)
+                      : token.file
+                    ).replace(/\.json$/i, "")}
+                  </td>
+                  {onSelect && (
+                    <td className="border-b border-line px-1">
+                      <IconButton
+                        label={`Edit ${token.path} in ${token.file}`}
+                        onClick={() => onSelect(token)}
+                      >
+                        <MoreVertical size={16} />
+                      </IconButton>
                     </td>
                   )}
                 </tr>
@@ -260,7 +421,13 @@ export function NativeTokenTable({
           <p className="p-5 text-sm text-fg-subtle">No tokens match this view.</p>
         )}
       </div>
-      <div className="flex items-center justify-between gap-2 text-xs text-fg-subtle">
+      <div
+        className={
+          studio
+            ? "flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-line bg-sidebar px-4 text-xs text-fg-muted"
+            : "flex items-center justify-between gap-2 text-xs text-fg-subtle"
+        }
+      >
         <span>
           {filtered.length
             ? `${first + 1}–${Math.min(first + pageSize, filtered.length)} of ${filtered.length} tokens`
@@ -329,9 +496,9 @@ export function NativeTokenTable({
   );
 }
 
-function TokenEditor({
+export function TokenEditor({
   files,
-  file,
+  file: initialFile,
   token,
   onSave,
   onClose,
@@ -342,59 +509,97 @@ function TokenEditor({
   onSave: (files: NativeFiles) => void;
   onClose: () => void;
 }) {
+  const initialType = token ? (authoringType(token.type, token.extensions) ?? token.type) : "color";
+  const [file, setFile] = useState(initialFile);
   const [path, setPath] = useState(token?.path ?? "");
-  const [type, setType] = useState(token?.type ?? "color");
-  const [value, setValue] = useState(
-    JSON.stringify(
-      token ? token.value : { colorSpace: "srgb", components: [1, 1, 1], alpha: 1 },
-      null,
-      2,
-    ),
-  );
+  const [type, setType] = useState(initialType);
+  const [value, setValue] = useState<TokenValue>(() => {
+    if (!token) return defaultTokenValue("color");
+    try {
+      return isTokenType(initialType)
+        ? fromTokenDocument(initialType, token.value)
+        : (token.value as TokenValue);
+    } catch {
+      return token.value as TokenValue;
+    }
+  });
+  const [valueEdited, setValueEdited] = useState(false);
   const [description, setDescription] = useState(token?.description ?? "");
+  const [extensions, setExtensions] = useState<Record<string, unknown>>(token?.extensions ?? {});
   const [deprecated, setDeprecated] = useState(!!token?.deprecated);
-  const [deprecationReason, setDeprecationReason] = useState(
+  const [reason, setReason] = useState(
     typeof token?.deprecated === "string" ? token.deprecated : "",
   );
   const [error, setError] = useState("");
+  const [editorError, setEditorError] = useState("");
+  const [extensionsError, setExtensionsError] = useState("");
+  const [tab, setTab] = useState("Token");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const known = isTokenType(type);
+  const category = valueObject(extensions.tokensPlatform)
+    ? String(extensions.tokensPlatform.category ?? "")
+    : "";
+  const sourceValue =
+    token && !valueEdited ? token.value : known ? toTokenDocument(type, value) : value;
+  const sourceType = token && type === initialType ? token.type : known ? storageType(type) : type;
+  const sourceExtensions =
+    token &&
+    type === initialType &&
+    JSON.stringify(extensions) === JSON.stringify(token.extensions ?? {})
+      ? extensions
+      : known
+        ? (typeExtensions(type, extensions) ?? {})
+        : extensions;
+  const valueError = known && (valueEdited || !token) ? tokenValueProblem(type, value) : null;
+  const updateValue = (next: TokenValue) => {
+    setValue(next);
+    setValueEdited(true);
+  };
   function save() {
     try {
-      const newPath = path.trim(),
-        newType = type.trim();
-      if (!newPath || !newType) throw new Error("Enter a token path and type.");
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(value);
-      } catch {
-        throw new Error("Enter valid JSON. Put text and aliases in double quotes.");
-      }
+      if (editorError || extensionsError || valueError)
+        throw new Error(editorError || extensionsError || valueError!);
+      if (!path.trim()) throw new Error("Enter a token name.");
+      if (!Object.prototype.hasOwnProperty.call(files, file))
+        throw new Error("Choose a token set.");
       let next = files;
-      if (!token)
-        next = addNativeToken(files, file, newPath, {
-          type: newType,
-          value: parsed,
-          ...(description ? { description } : {}),
-          ...(deprecated ? { deprecated: deprecationReason.trim() || true } : {}),
-        });
+      const fields = {
+        type: sourceType,
+        value: sourceValue,
+        description,
+        deprecated: deprecated ? reason.trim() || true : false,
+        extensions: sourceExtensions,
+      };
+      if (!token) next = addNativeToken(files, file, path.trim(), fields);
       else {
-        if (newPath !== token.path) next = renameNativeToken(next, file, token.path, newPath);
-        const patch: {
-          value?: unknown;
-          description?: string;
-          type?: string;
-          deprecated?: boolean | string;
-        } = {};
-        if (JSON.stringify(parsed) !== JSON.stringify(token.value)) patch.value = parsed;
-        if (description !== token.description) patch.description = description;
-        if (newType !== token.type) patch.type = newType;
-        const nextStatus = deprecated ? deprecationReason.trim() || true : false;
-        if (
-          deprecated !== !!token.deprecated ||
-          deprecationReason !== (typeof token.deprecated === "string" ? token.deprecated : "")
-        )
-          patch.deprecated = nextStatus;
-        if (Object.keys(patch).length) next = editNativeToken(next, file, newPath, patch);
+        if (path.trim() !== token.path)
+          next = renameNativeToken(next, file, token.path, path.trim());
+        const changes: Parameters<typeof editNativeToken>[3] = {};
+        if (valueEdited && JSON.stringify(sourceValue) !== JSON.stringify(token.value))
+          changes.value = sourceValue;
+        if (sourceType !== token.type) changes.type = sourceType;
+        if (description !== token.description) changes.description = description;
+        if (JSON.stringify(sourceExtensions) !== JSON.stringify(token.extensions ?? {})) {
+          const renamed =
+            path.trim() !== token.path
+              ? listNativeTokens(next, file).find((t) => t.path === path.trim())
+              : undefined;
+          const identity = renamed?.originalPath ?? token.originalPath;
+          changes.extensions = identity
+            ? {
+                ...sourceExtensions,
+                tokensPlatform: {
+                  ...(valueObject(sourceExtensions.tokensPlatform)
+                    ? sourceExtensions.tokensPlatform
+                    : {}),
+                  originalPath: identity,
+                },
+              }
+            : sourceExtensions;
+        }
+        if (fields.deprecated !== (token.deprecated ?? false))
+          changes.deprecated = fields.deprecated;
+        if (Object.keys(changes).length) next = editNativeToken(next, file, path.trim(), changes);
       }
       onSave(next);
       onClose();
@@ -402,90 +607,180 @@ function TokenEditor({
       setError(e instanceof Error ? e.message : "Could not save this token.");
     }
   }
-  function remove() {
+  const candidates = useMemo(() => {
     try {
-      if (token) onSave(deleteNativeToken(files, file, token.path));
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete this token.");
+      return listNativeTokens(files, file)
+        .filter((t) => t.path !== token?.path && compatibleTypes(t.type, sourceType))
+        .map((t) => t.path);
+    } catch {
+      return [];
     }
-  }
+  }, [files, file, sourceType, token?.path]);
   return (
     <Modal
       open
+      presentation="drawer"
+      width={640}
       onClose={onClose}
-      title={token ? "Edit token" : "Create token"}
-      description={file}
-      width={560}
+      title={token ? "Edit Token" : "Create Token"}
+      tabs={<TokenTabs value={tab} onChange={setTab} />}
       footer={
         <>
           {token && (
             <Button
-              className="mr-auto"
               variant="danger"
-              onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}
+              className="mr-auto"
+              onClick={() => {
+                if (!confirmDelete) setConfirmDelete(true);
+                else {
+                  try {
+                    onSave(deleteNativeToken(files, file, token.path));
+                    onClose();
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : "Could not delete token.");
+                  }
+                }
+              }}
             >
               {confirmDelete ? "Confirm deletion" : "Delete token"}
             </Button>
           )}
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save}>
-            Save to draft
+          <Button
+            variant="primary"
+            disabled={!!editorError || !!extensionsError || !!valueError}
+            onClick={save}
+          >
+            {token ? "Save to draft" : "Create Token"}
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
-        <Field label="Token path">
+      <div className={tab === "Token" ? "space-y-5" : "hidden"}>
+        <Field label="Token Name *">
           <TextInput
+            autoFocus
+            className="h-10"
             value={path}
             onChange={(e) => setPath(e.target.value)}
             placeholder="color.action.primary"
           />
         </Field>
-        <Field label="Token type">
-          <TextInput value={type} onChange={(e) => setType(e.target.value)} placeholder="color" />
-        </Field>
-        <Field
-          label="Value (JSON)"
-          hint={
-            'Use a quoted string for an alias, such as "{color.blue.500}". Objects and arrays keep their JSON structure.'
-          }
-        >
-          <TextArea
-            className="font-mono"
-            rows={7}
-            spellCheck={false}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
+        <Field label="Token Type *">
+          <TokenTypeSelect
+            value={type}
+            onChange={(next) => {
+              setType(next);
+              updateValue(defaultTokenValue(next));
+              setEditorError("");
+            }}
           />
         </Field>
+        {known ? (
+          <TokenValueEditor
+            key={type}
+            type={type}
+            value={value}
+            onChange={updateValue}
+            onError={setEditorError}
+            references={candidates}
+          />
+        ) : (
+          <JsonValueInput value={value} onChange={updateValue} onError={setEditorError} />
+        )}
+        {valueError && (
+          <p role="alert" className="text-sm text-danger">
+            {valueError}
+          </p>
+        )}
         <Field label="Description">
-          <TextArea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <TextArea
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Describe this token…"
+          />
         </Field>
-        <Checkbox checked={deprecated} onChange={setDeprecated} label="Deprecated" />
+        <Field label="Token Set *">
+          <Select
+            className="h-10"
+            value={file}
+            disabled={!!token}
+            onChange={(e) => setFile(e.target.value)}
+          >
+            {Object.keys(files)
+              .sort()
+              .map((path) => (
+                <option key={path}>{path}</option>
+              ))}
+          </Select>
+        </Field>
+        <Field label="Category">
+          <TextInput
+            className="h-10"
+            value={category}
+            placeholder="e.g. colors"
+            onChange={(e) =>
+              setExtensions({
+                ...extensions,
+                tokensPlatform: {
+                  ...(valueObject(extensions.tokensPlatform) ? extensions.tokensPlatform : {}),
+                  category: e.target.value,
+                },
+              })
+            }
+          />
+        </Field>
+        <Checkbox label="Mark as deprecated" checked={deprecated} onChange={setDeprecated} />
         {deprecated && (
           <Field label="Deprecation reason">
-            <TextArea
-              rows={2}
-              value={deprecationReason}
-              onChange={(e) => setDeprecationReason(e.target.value)}
-              placeholder="Optional replacement or migration guidance"
+            <TextInput
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Replacement or migration guidance"
             />
           </Field>
         )}
-        {confirmDelete && (
-          <p className="text-sm text-warning">
-            This will remove {token?.path} from your draft. Check its references in the theme
-            preview before committing.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
       </div>
+      <div className={tab === "Extensions" ? "space-y-3" : "hidden"}>
+        <p className="text-sm text-fg-muted">
+          Optional namespaced metadata, preserved with this token.
+        </p>
+        <JsonValueInput
+          label="Token extensions"
+          objectOnly
+          value={extensions}
+          onError={setExtensionsError}
+          onChange={(next) => {
+            if (valueObject(next)) setExtensions(next);
+          }}
+        />
+      </div>
+      {tab === "Raw" && (
+        <pre className="overflow-auto rounded-lg border border-line bg-sunken p-4 text-xs">
+          {JSON.stringify(
+            {
+              $type: sourceType,
+              $value: sourceValue,
+              $description: description,
+              $extensions: sourceExtensions,
+              $deprecated: deprecated ? reason || true : false,
+            },
+            null,
+            2,
+          )}
+        </pre>
+      )}
+      {confirmDelete && (
+        <p className="mt-4 text-sm text-warning">
+          This removes {token?.path} from your draft. Review its references before committing.
+        </p>
+      )}
+      {(error || (tab !== "Token" && editorError) || (tab !== "Extensions" && extensionsError)) && (
+        <p role="alert" className="mt-4 text-sm text-danger">
+          {error || (tab !== "Extensions" && extensionsError) || editorError}
+        </p>
+      )}
     </Modal>
   );
 }
@@ -506,17 +801,42 @@ export function NativeTokens({
   singleFile?: string;
 }) {
   const [selected, setSelected] = useState("");
+  const [panel, setPanel] = useState(false);
+  const [newTokenFile, setNewTokenFile] = useState("");
   const [editor, setEditor] = useState<NativeToken | "new" | null>(null);
   const [fileAction, setFileAction] = useState<NativeFileAction | null>(null);
   const [newPath, setNewPath] = useState("");
   const [error, setError] = useState("");
   const paths = Object.keys(files).sort();
-  const file = paths.includes(selected)
-    ? selected
-    : (paths.find((p) => p.endsWith("/mode/light.json")) ?? paths[0] ?? "");
+  const file =
+    singleFile && paths.includes(singleFile)
+      ? singleFile
+      : paths.includes(selected)
+        ? selected
+        : "";
+  const relative = (path: string) =>
+    folder && path.startsWith(folder + "/") ? path.slice(folder.length + 1) : path;
+  const counts = useMemo(() => {
+    const result: Record<string, number> = {};
+    for (const path of Object.keys(files)) {
+      try {
+        result[path] = listNativeTokens(files, path).length;
+      } catch {
+        result[path] = 0;
+      }
+    }
+    return result;
+  }, [files]);
+  const groups = paths.reduce<Record<string, string[]>>((result, path) => {
+    const name = relative(path),
+      index = name.lastIndexOf("/");
+    const group = index < 0 ? "" : name.slice(0, index);
+    (result[group] ??= []).push(path);
+    return result;
+  }, {});
   const listing = useMemo(() => {
     try {
-      return { tokens: file ? listNativeTokens(files, file) : [], error: "" };
+      return { tokens: listNativeTokens(files, file || undefined), error: "" };
     } catch (e) {
       return { tokens: [], error: e instanceof Error ? e.message : "Could not read tokens." };
     }
@@ -533,95 +853,166 @@ export function NativeTokens({
       setError(e instanceof Error ? e.message : "Could not update the file.");
     }
   }
+  function createFile() {
+    if (singleFile) {
+      try {
+        onSave({ [singleFile]: "{}\n" });
+        setSelected(singleFile);
+        setError("");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not create the token file.");
+      }
+      return;
+    }
+    setError("");
+    setNewPath("");
+    setFileAction("create");
+  }
+  const treeItem = (path: string) => (
+    <TreeItem
+      key={path}
+      active={file === path}
+      title={relative(path)}
+      onClick={() => {
+        setSelected(path);
+        setPanel(false);
+      }}
+      trailing={<CountBadge>{counts[path]}</CountBadge>}
+    >
+      {relative(path)
+        .split("/")
+        .pop()
+        ?.replace(/\.json$/i, "")}
+    </TreeItem>
+  );
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label="Token file" className="min-w-44 max-w-lg flex-1">
-          <Select value={file} onChange={(e) => setSelected(e.target.value)}>
-            {!file && <option value="">No files</option>}
-            {paths.map((p) => (
-              <option value={p} key={p}>
-                {folder && p.startsWith(folder + "/") ? p.slice(folder.length + 1) : p}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Button
-          disabled={readOnly || (!!singleFile && !!file)}
-          onClick={() => {
-            if (singleFile) {
-              try {
-                onSave({ [singleFile]: "{}\n" });
-                setSelected(singleFile);
-                setError("");
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Could not create the token file.");
-              }
-              return;
-            }
-            setError("");
-            setNewPath("");
-            setFileAction("create");
-          }}
-        >
-          <FileJson size={14} />
-          {singleFile ? "Create token file" : "New file"}
-        </Button>
-        {!singleFile && (
-          <Select
-            aria-label="Token file actions"
-            disabled={readOnly || !file}
-            value=""
-            onChange={(e) => {
-              const action = e.target.value as NativeFileAction;
-              if (!action) return;
-              setError("");
-              setFileAction(action);
-              const relative = file.slice(folder.length + 1);
-              setNewPath(action === "copy" ? relative.replace(/\.json$/i, "-copy.json") : relative);
-            }}
-          >
-            <option value="">File actions…</option>
-            <option value="copy">Copy file</option>
-            <option value="rename">Rename file</option>
-            <option value="delete">Delete file</option>
-          </Select>
-        )}
-        <Button
-          variant="primary"
-          disabled={!file || !!listing.error || readOnly}
-          onClick={() => setEditor("new")}
-        >
-          <Plus size={14} />
-          New token
-        </Button>
-      </div>
-      {singleFile && error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {listing.error ? (
-        <p role="alert" className="text-sm text-danger">
-          {listing.error}
-        </p>
-      ) : (
-        <NativeTokenTable
-          key={file}
-          tokens={listing.tokens}
-          onSelect={readOnly ? undefined : setEditor}
-          resolved={resolved}
-          onBulk={
-            readOnly
-              ? undefined
-              : (tokens, action, reason) => onSave(bulkNativeTokens(files, tokens, action, reason))
+    <section className="flex min-h-0 min-w-0 flex-1">
+      <SidePanel open={panel} onClose={() => setPanel(false)} label="Repository token sets">
+        <PanelHeader
+          title="Token sets"
+          action={
+            <IconButton
+              label="Create token file"
+              disabled={readOnly || (!!singleFile && paths.includes(singleFile))}
+              onClick={createFile}
+            >
+              <Plus size={17} />
+            </IconButton>
           }
         />
-      )}
+        <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
+          {!singleFile && (
+            <button
+              type="button"
+              className={`mb-1 flex h-8 w-full items-center justify-between rounded-md px-2 text-sm hover:bg-hover ${!file ? "bg-active text-fg" : ""}`}
+              onClick={() => {
+                setSelected("");
+                setPanel(false);
+              }}
+              aria-current={!file ? "page" : undefined}
+            >
+              All tokens <CountBadge>{Object.values(counts).reduce((a, b) => a + b, 0)}</CountBadge>
+            </button>
+          )}
+          {Object.entries(groups).map(([name, items]) =>
+            name ? (
+              <TreeGroup
+                key={name}
+                label={name}
+                count={items.reduce((sum, path) => sum + counts[path], 0)}
+              >
+                {items.map(treeItem)}
+              </TreeGroup>
+            ) : (
+              items.map(treeItem)
+            ),
+          )}
+        </div>
+        {!singleFile && (
+          <div className="border-t border-line p-3">
+            <Select
+              aria-label="Token file actions"
+              disabled={readOnly || !file}
+              value=""
+              onChange={(event) => {
+                const action = event.target.value as NativeFileAction;
+                if (!action) return;
+                setError("");
+                setFileAction(action);
+                setNewPath(
+                  action === "copy"
+                    ? relative(file).replace(/\.json$/i, "-copy.json")
+                    : relative(file),
+                );
+              }}
+            >
+              <option value="">File actions…</option>
+              <option value="copy">Copy file</option>
+              <option value="rename">Rename file</option>
+              <option value="delete">Delete file</option>
+            </Select>
+          </div>
+        )}
+      </SidePanel>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {singleFile && error && (
+          <p role="alert" className="p-4 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {listing.error ? (
+          <div className="space-y-3 p-4">
+            <Button className="lg:hidden" onClick={() => setPanel(true)}>
+              <PanelLeft size={17} /> Show repository token sets
+            </Button>
+            <p role="alert" className="text-sm text-danger">
+              {listing.error}
+            </p>
+          </div>
+        ) : (
+          <NativeTokenTable
+            key={file}
+            studio
+            title={file ? relative(file).replace(/\.json$/i, "") : "All tokens"}
+            folder={folder}
+            tokens={listing.tokens}
+            onSelect={readOnly ? undefined : setEditor}
+            resolved={resolved}
+            actions={
+              <>
+                <IconButton
+                  label="Show repository token sets"
+                  className="lg:hidden"
+                  onClick={() => setPanel(true)}
+                >
+                  <PanelLeft size={17} />
+                </IconButton>
+                <Button
+                  variant="primary"
+                  disabled={!paths.length || readOnly}
+                  onClick={() => {
+                    setNewTokenFile(file || paths[0]);
+                    setEditor("new");
+                  }}
+                >
+                  <Plus size={16} />
+                  New token
+                </Button>
+              </>
+            }
+            onBulk={
+              readOnly
+                ? undefined
+                : (tokens, action, reason) =>
+                    onSave(bulkNativeTokens(files, tokens, action, reason))
+            }
+          />
+        )}
+      </div>
       {editor && (
         <TokenEditor
           files={files}
-          file={file}
+          file={editor === "new" ? newTokenFile : editor.file}
           token={editor === "new" ? undefined : editor}
           onSave={onSave}
           onClose={() => setEditor(null)}

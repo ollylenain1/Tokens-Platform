@@ -18,22 +18,25 @@ export type View =
   | "activity"
   | "integrations";
 export type Intent = "publish" | "add-brand" | "pull" | "commit" | null;
-export type ExportTarget = "figma" | "dtcg";
+export type ExportTarget = "figma" | "dtcg" | null;
 
 export const NEW_TOKEN = "__new__";
 export const SEMANTIC_SET = "semantic";
+export const ALL_TOKENS = "__all_tokens__";
 
 export interface NavState {
   view: View;
-  /** Tokens view: primitive set id or SEMANTIC_SET. */
+  /** Tokens view: primitive set id, SEMANTIC_SET or ALL_TOKENS. */
   setId: string;
   /** Tokens view: inspected token id or NEW_TOKEN. */
   tokenId: string | null;
   /** Themes view: selected brand option. */
   brandId: string | null;
+  themeGroup: "brand" | "mode";
   /** Themes view: semantic token row to highlight. */
   focusTokenId: string | null;
   exportTarget: ExportTarget;
+  exportEditorName: string | null;
   intent: Intent;
 }
 
@@ -55,19 +58,26 @@ const UIContext = createContext<UIValue | null>(null);
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [nav, setNav] = useState<NavState>({
-    view: "repository",
-    setId: "northstar",
+    view: "tokens",
+    setId: ALL_TOKENS,
     tokenId: null,
     brandId: null,
+    themeGroup: "brand",
     focusTokenId: null,
-    exportTarget: "figma",
+    exportTarget: null,
+    exportEditorName: null,
     intent: null,
   });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const counter = useRef(0);
 
   const navigate = useCallback(
-    (patch: Partial<NavState>) => setNav((current) => ({ ...current, ...patch })),
+    (patch: Partial<NavState>) =>
+      setNav((current) => ({
+        ...current,
+        ...(patch.view && patch.view !== current.view ? { exportEditorName: null } : {}),
+        ...patch,
+      })),
     [],
   );
   const dismissToast = useCallback(

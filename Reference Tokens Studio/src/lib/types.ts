@@ -1,11 +1,5 @@
-export type TokenType =
-  | "color"
-  | "dimension"
-  | "fontFamily"
-  | "fontWeight"
-  | "number"
-  | "duration"
-  | "shadow";
+import type { TokenType, TokenValue } from "./tokenCatalog";
+export type { TokenType, TokenValue } from "./tokenCatalog";
 
 export interface ShadowValue {
   color: string;
@@ -14,9 +8,6 @@ export interface ShadowValue {
   blur: string;
   spread: string;
 }
-
-/** Authoring values: hex colors, `8px`, `{alias.path}` references, or a shadow composite. */
-export type TokenValue = string | ShadowValue;
 
 export interface PrimitiveToken {
   deprecated?: boolean | string;

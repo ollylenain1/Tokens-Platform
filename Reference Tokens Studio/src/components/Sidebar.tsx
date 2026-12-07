@@ -8,6 +8,7 @@ import {
   Layers,
   Link2,
   PanelLeft,
+  Rocket,
   Search,
   SwatchBook,
   type LucideIcon,
@@ -38,12 +39,14 @@ export function Sidebar({
   showToggle,
   onToggle,
   onOpenPalette,
+  onOpenChangelog,
   onNavigate,
 }: {
   collapsed: boolean;
   showToggle: boolean;
   onToggle?: () => void;
   onOpenPalette: () => void;
+  onOpenChangelog: () => void;
   onNavigate?: () => void;
 }) {
   const { nav, navigate } = useUI();
@@ -87,7 +90,7 @@ export function Sidebar({
         aria-current={active ? "page" : undefined}
         title={collapsed ? item.label : undefined}
         className={cn(
-          "relative flex h-8 w-full items-center gap-2.5 rounded-md text-sm transition-colors",
+          "relative flex h-9 w-full items-center gap-2.5 rounded-md text-sm transition-colors",
           collapsed ? "justify-center" : "px-2.5",
           active ? "bg-active text-fg" : "text-fg-nav hover:bg-hover hover:text-fg",
         )}
@@ -131,7 +134,11 @@ export function Sidebar({
         )}
         {!collapsed && (
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-sm font-medium text-fg">Tokens Platform</div>
+            <div className="truncate text-sm font-medium text-fg">
+              {nav.view === "repository"
+                ? "GitLab tokens"
+                : state.settings.sync?.name || state.settings.repository || "Tokens Platform"}
+            </div>
             <div className="truncate text-[13px] text-fg-muted">Design system team</div>
           </div>
         )}
@@ -148,7 +155,7 @@ export function Sidebar({
           onClick={onOpenPalette}
           title={`Quick actions (${MOD_KEY}K)`}
           className={cn(
-            "flex h-[30px] w-full items-center gap-2 rounded-lg border border-line-strong text-sm text-fg-muted transition-colors hover:border-line-strong hover:text-fg",
+            "flex h-8 w-full items-center gap-2 rounded-lg border border-control-line bg-control text-sm text-fg-muted transition-colors hover:border-line-strong hover:text-fg",
             collapsed ? "justify-center" : "px-2",
           )}
         >
@@ -165,7 +172,7 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav className="mt-3 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
+      <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
         {renderItem(NAV_ITEMS[0])}
         {!collapsed && (
           <div className="px-2.5 pb-1 pt-5 text-[11px] uppercase tracking-[0.06em] text-fg-muted">
@@ -188,7 +195,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => go("branches")}
-            className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-left transition-colors hover:bg-hover"
+            className="w-full rounded-lg border border-control-line px-3 py-2.5 text-left transition-colors hover:bg-hover"
           >
             <div className="flex items-center gap-2 text-[13px] text-fg">
               <GitMerge size={14} className="shrink-0 text-fg-muted" />
@@ -215,6 +222,23 @@ export function Sidebar({
           </button>
         </div>
       )}
+
+      <div className="shrink-0 px-2 pb-3 pt-1">
+        <button
+          type="button"
+          onClick={onOpenChangelog}
+          aria-label="Changelog"
+          aria-haspopup="dialog"
+          title={collapsed ? "Changelog" : undefined}
+          className={cn(
+            "flex h-9 w-full items-center gap-2.5 rounded-md text-sm text-fg-nav transition-colors hover:bg-hover hover:text-fg",
+            collapsed ? "justify-center" : "px-2.5",
+          )}
+        >
+          <Rocket size={16} strokeWidth={1.75} className="shrink-0 text-fg-muted" />
+          {!collapsed && <span>Changelog</span>}
+        </button>
+      </div>
 
       {nav.view !== "repository" && (
         <div

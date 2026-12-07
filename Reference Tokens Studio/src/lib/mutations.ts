@@ -1,3 +1,4 @@
+import { referencedPaths, valueObject } from "./tokenCatalog";
 import { brandSetIds } from "./sets";
 import type {
   Brand,
@@ -137,7 +138,16 @@ function pointsTo(value: string, path: string): boolean {
 
 export function replaceReference(value: TokenValue, oldPath: string, newPath: string): TokenValue {
   if (typeof value === "string") return pointsTo(value, oldPath) ? toRef(newPath) : value;
-  return pointsTo(value.color, oldPath) ? { ...value, color: toRef(newPath) } : value;
+  if (Array.isArray(value))
+    return value.map((v) => replaceReference(v as TokenValue, oldPath, newPath));
+  if (valueObject(value))
+    return Object.fromEntries(
+      Object.entries(value).map(([key, v]) => [
+        key,
+        replaceReference(v as TokenValue, oldPath, newPath),
+      ]),
+    );
+  return value;
 }
 
 function brandsUsingSet(data: ProjectData, setId: string, path: string): Set<string> {
@@ -162,7 +172,7 @@ export function countPrimitiveReferences(data: ProjectData, setId: string, path:
   let count = 0;
   for (const token of set?.tokens ?? []) {
     const value = token.value;
-    if (typeof value === "string" ? pointsTo(value, path) : pointsTo(value.color, path)) count++;
+    if (referencedPaths(value).includes(path)) count++;
   }
   const brands = brandsUsingSet(data, setId, path);
   for (const [brandId, mapping] of [

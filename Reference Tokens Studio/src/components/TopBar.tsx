@@ -3,7 +3,7 @@ import { Check, ChevronDown, GitBranch, GitCompare, Menu as MenuIcon } from "luc
 import { computeChanges } from "../lib/changes";
 import { cn } from "../lib/tokens";
 import { useStore } from "../state/store";
-import { SEMANTIC_SET, useUI, type NavState, type View } from "../state/ui";
+import { ALL_TOKENS, SEMANTIC_SET, useUI, type NavState, type View } from "../state/ui";
 import { Avatar, Button, CountBadge, IconButton, MenuItem, Popover, TextInput } from "./ui";
 import { AppearanceControl } from "./AppearanceControl";
 
@@ -19,9 +19,9 @@ const SECTION_LABELS: Record<View, string> = {
 
 const SECTION_ROOT: Record<View, Partial<NavState>> = {
   repository: { view: "repository" },
-  tokens: { view: "tokens", tokenId: null },
-  themes: { view: "themes", brandId: null },
-  exports: { view: "exports" },
+  tokens: { view: "tokens", setId: ALL_TOKENS, tokenId: null },
+  themes: { view: "themes", brandId: null, themeGroup: "brand" },
+  exports: { view: "exports", exportTarget: null, exportEditorName: null },
   branches: { view: "branches" },
   activity: { view: "activity" },
   integrations: { view: "integrations" },
@@ -41,12 +41,42 @@ export function validateBranchName(name: string, existing: Record<string, unknow
 function BranchSwitcher() {
   const { branch, remoteBranches, connected, busy, switchBranch } = useStore();
   const { toast, navigate } = useUI();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (!connected)
     return (
-      <Button onClick={() => navigate({ view: "integrations" })}>
-        <span className="hidden sm:inline">Connect repository</span>
-        <span className="sm:hidden">Connect</span>
-      </Button>
+      <>
+        <Button
+          aria-label={`Branch: ${branch.name}`}
+          aria-expanded={!!anchor}
+          onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+        >
+          <GitBranch size={16} />
+          <span className="max-w-24 truncate">{branch.name}</span>
+          <ChevronDown size={14} />
+        </Button>
+        <Popover
+          anchor={anchor}
+          open={!!anchor}
+          onClose={() => setAnchor(null)}
+          align="end"
+          width={240}
+        >
+          <div className="space-y-3 p-3">
+            <p className="text-sm font-medium">{branch.name} · Offline draft</p>
+            <p className="text-xs leading-relaxed text-fg-subtle">
+              Connect GitLab to load and switch repository branches.
+            </p>
+            <Button
+              onClick={() => {
+                setAnchor(null);
+                navigate({ view: "integrations" });
+              }}
+            >
+              Connect GitLab
+            </Button>
+          </div>
+        </Popover>
+      </>
     );
   return (
     <label className="flex items-center gap-2 text-sm">
@@ -80,19 +110,17 @@ export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const item = useMemo(() => {
     switch (nav.view) {
       case "tokens":
-        return nav.setId === SEMANTIC_SET
-          ? "semantic"
-          : (data.primitiveSets.find((s) => s.id === nav.setId)?.name ?? null);
+        return null;
       case "themes":
-        return "brand";
+        return nav.themeGroup;
       case "exports":
-        return nav.exportTarget === "figma" ? "Figma Variables" : "DTCG tokens";
+        return nav.exportEditorName;
       case "branches":
         return branch.name;
       default:
         return null;
     }
-  }, [nav.view, nav.setId, nav.exportTarget, data.primitiveSets, branch.name]);
+  }, [nav.view, nav.themeGroup, nav.exportEditorName, branch.name]);
 
   return (
     <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line bg-canvas px-3 md:px-4">

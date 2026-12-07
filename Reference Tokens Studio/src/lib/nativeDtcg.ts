@@ -1,6 +1,8 @@
+import { authoringType, tokenValueProblem, compatibleTypes, isTokenType } from "./tokenCatalog";
 /** Native repository documents retain their original paths and text until an edit is made. */
 export type NativeFiles = Record<string, string>;
 export interface NativeToken {
+  extensions?: Record<string, unknown>;
   file: string;
   path: string;
   type: string;
@@ -15,6 +17,7 @@ export interface NativeIssue {
   message: string;
 }
 interface TokenFields {
+  extensions?: Record<string, unknown>;
   value?: unknown;
   type?: string;
   description?: string;
@@ -127,6 +130,7 @@ function tokensOf(files: NativeFiles, file: string): NativeToken[] {
         path,
         type,
         value: node.$value,
+        ...(object(node.$extensions) ? { extensions: node.$extensions } : {}),
         description: typeof node.$description === "string" ? node.$description : "",
         ...(typeof node.$deprecated === "boolean" || typeof node.$deprecated === "string"
           ? { deprecated: node.$deprecated }
@@ -242,7 +246,7 @@ export function editNativeToken(
   let text = source;
   const parts = segments(path);
   let node = tokenNode(document(text, file).span, parts);
-  for (const key of ["value", "type", "description", "deprecated"] as const) {
+  for (const key of ["value", "type", "description", "deprecated", "extensions"] as const) {
     if (!own(changes, key)) continue;
     const field = "$" + key;
     const changed = changes[key];
@@ -251,6 +255,7 @@ export function editNativeToken(
       throw new Error("A description must be text.");
     if (key === "deprecated" && typeof changed !== "boolean" && typeof changed !== "string")
       throw new Error("Deprecation must be a boolean or a reason.");
+    if (key === "extensions" && !object(changed)) throw new Error("Extensions must be an object.");
     const raw = serialize(changed);
     const old = node.fields?.get(field);
     if (old && JSON.stringify(JSON.parse(text.slice(old.value.start, old.value.end))) === raw)
@@ -284,9 +289,16 @@ export function addNativeToken(
   files: NativeFiles,
   file: string,
   path: string,
-  fields: { value: unknown; type: string; description?: string; deprecated?: boolean | string },
+  fields: {
+    value: unknown;
+    type: string;
+    description?: string;
+    deprecated?: boolean | string;
+    extensions?: Record<string, unknown>;
+  },
 ): NativeFiles {
   const token: Dictionary = { $type: validType(fields.type), $value: fields.value };
+  if (fields.extensions !== undefined) token.$extensions = fields.extensions;
   if (fields.description !== undefined) token.$description = fields.description;
   if (fields.deprecated !== undefined) token.$deprecated = fields.deprecated;
   const text = own(files, file) ? files[file] : "{}\n";
@@ -476,7 +488,7 @@ function valueProblem(type: string, value: unknown): string | undefined {
         finite(value.lineHeight);
       break;
     default:
-      return;
+      return isTokenType(type) ? (tokenValueProblem(type, value) ?? undefined) : undefined;
   }
   return valid ? undefined : `Invalid ${type} value.`;
 }
@@ -511,7 +523,7 @@ export function resolveNativeTheme(
     try {
       const targetPath = alias(token.value);
       const target = targetPath !== undefined ? resolve(targetPath) : undefined;
-      if (target && token.type && token.type !== target.type) {
+      if (target && token.type && !compatibleTypes(token.type, target.type)) {
         throw new Error(
           `Reference to ${target.path} has type ${target.type}, expected ${token.type}.`,
         );
@@ -521,6 +533,11 @@ export function resolveNativeTheme(
       const value = target ? target.value : resolveValue(token.value);
       const problem = valueProblem(type, value);
       if (problem) throw new Error(`${token.path}: ${problem}`);
+      const authorType = authoringType(type, token.extensions);
+      if (authorType && authorType !== type) {
+        const authorProblem = tokenValueProblem(authorType, value);
+        if (authorProblem) throw new Error(`${token.path}: ${authorProblem}`);
+      }
       const result = { ...token, type, value };
       resolved.set(path, result);
       return result;

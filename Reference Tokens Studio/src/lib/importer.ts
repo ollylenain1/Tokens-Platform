@@ -1,7 +1,7 @@
 import type { PrimitiveSet, PrimitiveToken, TokenType, TokenValue, ProjectData } from "./types";
 import { TOKEN_TYPES, uid, validatePath } from "./tokens";
 import { parseJson, decodeWorkspace } from "./sync/document";
-import { colorFromDocument } from "./colors";
+import { authoringType, fromTokenDocument, tokenValueProblem } from "./tokenCatalog";
 export interface ImportResult {
   workspace?: ProjectData;
   sets: PrimitiveSet[];
@@ -9,32 +9,6 @@ export interface ImportResult {
 }
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
-function authored(type: TokenType, value: unknown): TokenValue {
-  if (typeof value === "string") return value;
-  if (type === "color") return colorFromDocument(value);
-  if (type === "fontFamily" && Array.isArray(value) && value.every((v) => typeof v === "string"))
-    return value.join(", ");
-  if ((type === "number" || type === "fontWeight") && typeof value === "number")
-    return String(value);
-  if (
-    (type === "dimension" || type === "duration") &&
-    object(value) &&
-    typeof value.value === "number" &&
-    typeof value.unit === "string"
-  )
-    return `${value.value}${value.unit}`;
-  if (type === "shadow" && object(value))
-    return {
-      color: authored("color", value.color) as string,
-      offsetX: authored("dimension", value.offsetX ?? value.x) as string,
-      offsetY: authored("dimension", value.offsetY ?? value.y) as string,
-      blur: authored("dimension", value.blur) as string,
-      spread: authored("dimension", value.spread) as string,
-    };
-  throw new Error(
-    `Unsupported ${type} value. Import supports single shadows, colours, dimensions, numbers, font families, font weights and durations.`,
-  );
-}
 export function importDocument(content: string, name: string): ImportResult {
   const root = parseJson(content);
   if (!object(root)) throw new Error("Expected a JSON object.");
@@ -47,7 +21,9 @@ export function importDocument(content: string, name: string): ImportResult {
       throw new Error(
         "Group inheritance and JSON Pointer references must be resolved before importing this document.",
       );
-    const type = (group.$type ?? group.type ?? inherited) as TokenType | undefined;
+    const type =
+      authoringType(String(group.$type ?? group.type ?? inherited ?? ""), group.$extensions) ??
+      undefined;
     if ("$value" in group || ("value" in group && typeof group.type === "string")) {
       const key = path.join("."),
         problem = validatePath(key);
@@ -62,11 +38,17 @@ export function importDocument(content: string, name: string): ImportResult {
         throw new Error(`${key}: $deprecated must be a boolean or string.`);
       if (group.$extensions !== undefined && !object(group.$extensions))
         throw new Error(`${key}: $extensions must be an object.`);
+      const value = fromTokenDocument(
+        type,
+        Object.prototype.hasOwnProperty.call(group, "$value") ? group.$value : group.value,
+      );
+      const error = tokenValueProblem(type, value);
+      if (error) throw new Error(`${key}: ${error}`);
       tokens.push({
         id: uid("token"),
         path: key,
         type,
-        value: authored(type, group.$value ?? group.value),
+        value,
         description: String(group.$description ?? group.description ?? ""),
         ...(group.$deprecated !== undefined
           ? { deprecated: group.$deprecated as boolean | string }

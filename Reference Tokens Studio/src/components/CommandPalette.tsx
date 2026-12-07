@@ -5,6 +5,7 @@ import {
   CornerDownLeft,
   GitCommitHorizontal,
   Plus,
+  Rocket,
   SwatchBook,
   Upload,
 } from "lucide-react";
@@ -24,7 +25,15 @@ interface PaletteItem {
   run: () => void;
 }
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandPalette({
+  open,
+  onClose,
+  onOpenChangelog,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onOpenChangelog: () => void;
+}) {
   const { data, branch, changes } = useStore();
   const { nav, navigate } = useUI();
   const [query, setQuery] = useState("");
@@ -39,7 +48,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [open]);
 
   const items = useMemo<PaletteItem[]>(() => {
-    const views = [...NAV_ITEMS, ...SETTINGS_ITEMS].map((item) => {
+    const views: PaletteItem[] = [...NAV_ITEMS, ...SETTINGS_ITEMS].map((item) => {
       const Icon = item.icon;
       return {
         id: `view-${item.view}`,
@@ -48,6 +57,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         icon: <Icon size={15} />,
         run: () => navigate({ view: item.view }),
       };
+    });
+    views.push({
+      id: "changelog",
+      group: "Go to",
+      label: "Changelog",
+      hint: "What’s new",
+      icon: <Rocket size={15} />,
+      run: onOpenChangelog,
     });
     if (nav.view === "repository") return views;
     const actions: PaletteItem[] = [
@@ -117,7 +134,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       ),
     ];
     return [...views, ...actions, ...tokens];
-  }, [data, branch.incoming.length, changes.length, navigate, nav.view]);
+  }, [data, branch.incoming.length, changes.length, navigate, nav.view, onOpenChangelog]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();

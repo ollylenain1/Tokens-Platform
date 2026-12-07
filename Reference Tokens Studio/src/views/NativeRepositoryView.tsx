@@ -600,7 +600,14 @@ export default function NativeRepositoryView() {
           </button>
         ))}
       </nav>
-      <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6" aria-busy={!!repo.busy}>
+      <div
+        className={
+          tab === "tokens" && repo.session
+            ? "flex min-h-0 flex-1"
+            : "min-h-0 flex-1 overflow-auto p-4 md:p-6"
+        }
+        aria-busy={!!repo.busy}
+      >
         {!repo.session ? (
           <p className="text-sm text-fg-subtle">
             {repo.busy
@@ -608,7 +615,10 @@ export default function NativeRepositoryView() {
               : "Connect a GitLab project to open its token files. You can use GitLab.com or a self-hosted instance."}
           </p>
         ) : (
-          <div inert={!!repo.busy}>
+          <div
+            className={tab === "tokens" ? "flex min-h-0 min-w-0 flex-1" : undefined}
+            inert={!!repo.busy}
+          >
             {tab === "tokens" && (
               <NativeTokens
                 files={repo.files}

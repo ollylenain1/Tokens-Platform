@@ -1,12 +1,7 @@
+import { applyTokenSelection, selectionKey, type TokenSelection } from "../lib/tokenBrowser";
 import { useState } from "react";
 import type { PrimitiveToken, SemanticToken } from "../lib/types";
-import {
-  countPrimitiveReferences,
-  countSemanticReferences,
-  removePrimitive,
-  removeSemantic,
-  updateSet,
-} from "../lib/mutations";
+import { countPrimitiveReferences, countSemanticReferences } from "../lib/mutations";
 import { useStore } from "../state/store";
 import { useUI } from "../state/ui";
 import { Button, Checkbox, Modal, Select, TextInput } from "./ui";
@@ -14,21 +9,24 @@ import { Button, Checkbox, Modal, Select, TextInput } from "./ui";
 export function BulkTokensDialog({
   tokens,
   setId,
+  entries,
   onClose,
 }: {
   tokens: (PrimitiveToken | SemanticToken)[];
   setId: string | null;
+  entries?: TokenSelection[];
   onClose: () => void;
 }) {
   const { data, edit } = useStore();
   const { toast } = useUI();
-  const [ids, setIds] = useState<string[]>(tokens.map((t) => t.id));
+  const candidates = entries ?? tokens.map((token) => ({ token, setId }));
+  const [ids, setIds] = useState<string[]>(candidates.map(selectionKey));
   const [action, setAction] = useState("deprecate");
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const chosen = tokens.filter((t) => ids.includes(t.id));
+  const chosen = candidates.filter((entry) => ids.includes(selectionKey(entry)));
   const references = chosen.reduce(
-    (n, t) =>
+    (n, { token: t, setId }) =>
       n +
       (setId
         ? countPrimitiveReferences(data, setId, t.path)
@@ -36,29 +34,10 @@ export function BulkTokensDialog({
     0,
   );
   function apply() {
-    edit(
-      (d) => {
-        if (action === "delete")
-          return chosen.reduce(
-            (next, t) => (setId ? removePrimitive(next, setId, t.id) : removeSemantic(next, t.id)),
-            d,
-          );
-        const metadata = { deprecated: action === "deprecate" ? reason.trim() || true : false };
-        if (setId)
-          return updateSet(d, setId, (s) => ({
-            ...s,
-            tokens: s.tokens.map((t) => (ids.includes(t.id) ? { ...t, ...metadata } : t)),
-          }));
-        return {
-          ...d,
-          semantic: d.semantic.map((t) => (ids.includes(t.id) ? { ...t, ...metadata } : t)),
-        };
-      },
-      {
-        kind: "edit",
-        message: `${action === "delete" ? "Deleted" : action === "deprecate" ? "Deprecated" : "Reactivated"} ${chosen.length} tokens`,
-      },
-    );
+    edit((d) => applyTokenSelection(d, chosen, action, reason), {
+      kind: "edit",
+      message: `${action === "delete" ? "Deleted" : action === "deprecate" ? "Deprecated" : "Reactivated"} ${chosen.length} tokens`,
+    });
     toast("Bulk changes staged in your draft.");
     onClose();
   }
@@ -107,22 +86,29 @@ export function BulkTokensDialog({
           />
         )}
         <Checkbox
-          checked={ids.length === tokens.length}
+          checked={ids.length === candidates.length}
           onChange={(checked) => {
-            setIds(checked ? tokens.map((t) => t.id) : []);
+            setIds(checked ? candidates.map(selectionKey) : []);
             setConfirmed(false);
           }}
           label="Select all filtered tokens"
         />
         <div className="max-h-64 space-y-2 overflow-auto border-y border-line py-3">
-          {tokens.map((t) => (
+          {candidates.map((entry) => (
             <Checkbox
-              key={t.id}
-              checked={ids.includes(t.id)}
-              label={t.path}
+              key={selectionKey(entry)}
+              checked={ids.includes(selectionKey(entry))}
+              label={entry.token.path}
+              description={
+                entries
+                  ? (data.primitiveSets.find((set) => set.id === entry.setId)?.name ?? "semantic")
+                  : undefined
+              }
               onChange={(checked) => {
                 setIds((current) =>
-                  checked ? [...current, t.id] : current.filter((id) => id !== t.id),
+                  checked
+                    ? [...current, selectionKey(entry)]
+                    : current.filter((id) => id !== selectionKey(entry)),
                 );
                 setConfirmed(false);
               }}
@@ -131,7 +117,10 @@ export function BulkTokensDialog({
         </div>
         <p className="text-sm text-fg-muted">
           {references} references point to the selected tokens
-          {!setId ? ". Deleting also removes their brand and appearance mappings" : ""}.
+          {chosen.some((entry) => entry.setId === null)
+            ? ". Deleting semantic tokens also removes their brand and appearance mappings"
+            : ""}
+          .
         </p>
         {action === "delete" && (
           <Checkbox

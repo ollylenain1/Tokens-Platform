@@ -1,3 +1,20 @@
+import { toDtcgValue } from "../lib/exporters";
+import {
+  TokenValueEditor,
+  TokenTypeSelect,
+  TokenTabs,
+  JsonValueInput,
+} from "../components/TokenValueEditor";
+import {
+  referencedPaths,
+  compatibleTypes,
+  valueObject,
+  typeExtensions,
+  storageType,
+} from "../lib/tokenCatalog";
+import { AllTokensView } from "./AllTokensView";
+import { WorkspaceSetPanel } from "../components/WorkspaceSetPanel";
+import { ALL_TOKENS } from "../state/ui";
 import { TokenSetDialog } from "../components/TokenSetDialog";
 import { composedSet, brandSetIds } from "../lib/sets";
 import { DeprecationField } from "../components/DeprecationField";
@@ -12,6 +29,9 @@ import {
   PanelLeft,
   Plus,
   Search,
+  SlidersHorizontal,
+  Upload,
+  MoreVertical,
   Trash2,
   TriangleAlert,
   X,
@@ -71,6 +91,8 @@ import {
   EmptyState,
   IconButton,
   Modal,
+  Menu,
+  MenuItem,
   PanelHeader,
   RefPill,
   ResolutionChain,
@@ -97,35 +119,13 @@ interface Usage {
   brandId?: string;
 }
 
-const VALUE_PLACEHOLDERS: Record<TokenType, string> = {
-  color: "#3b82f6 or {color.blue.500}",
-  dimension: "8px, 0.5rem, or {radius.md}",
-  fontFamily: "Inter",
-  fontWeight: "400 or bold",
-  number: "1.5",
-  duration: "150ms",
-  shadow: "{shadow.raised}",
-};
-
-const SHADOW_FIELDS = [
-  ["offsetX", "Offset X"],
-  ["offsetY", "Offset Y"],
-  ["blur", "Blur"],
-  ["spread", "Spread"],
-] as const;
-
-function refTarget(value: TokenValue): string | null {
-  const raw = typeof value === "string" ? value : value.color;
-  return isReference(raw) ? refPath(raw) : null;
-}
-
 /** Who references each primitive path: aliases inside the set and mappings of brands that use it. */
 function primitiveUsages(data: ProjectData, set: PrimitiveSet): Map<string, Usage[]> {
   const index = new Map<string, Usage[]>();
   const add = (path: string, usage: Usage) => index.set(path, [...(index.get(path) ?? []), usage]);
   for (const token of set.tokens) {
-    const target = refTarget(token.value);
-    if (target) add(target, { kind: "primitive", path: token.path, tokenId: token.id });
+    for (const target of new Set(referencedPaths(token.value)))
+      add(target, { kind: "primitive", path: token.path, tokenId: token.id });
   }
   for (const brand of data.brands) {
     if (!brandSetIds(brand).includes(set.id)) continue;
@@ -199,16 +199,8 @@ function literalProblem(type: TokenType, value: TokenValue): string | null {
 
 function cleanValue(type: TokenType, value: TokenValue): TokenValue {
   const color = (raw: string) => (isHexColor(raw.trim()) ? raw.trim().toLowerCase() : raw.trim());
-  if (typeof value !== "string") {
-    return {
-      color: color(value.color),
-      offsetX: value.offsetX.trim(),
-      offsetY: value.offsetY.trim(),
-      blur: value.blur.trim(),
-      spread: value.spread.trim(),
-    };
-  }
-  return type === "color" ? color(value) : value.trim();
+  if (typeof value !== "string") return value;
+  return type === "text" ? value : type === "color" ? color(value) : value.trim();
 }
 
 function alphaSuffix(hex: string): string {
@@ -227,9 +219,17 @@ function PathLabel({ path }: { path: string }) {
 }
 
 export function TokensView() {
+  const { nav } = useUI();
+  return nav.setId === ALL_TOKENS ? <AllTokensView /> : <TokenSetView />;
+}
+
+function TokenSetView() {
   const { state, data, issues, edit } = useStore();
   const { nav, navigate, toast } = useUI();
   const [panelOpen, setPanelOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [setDialog, setSetDialog] = useState<"new" | "edit" | null>(null);
@@ -377,69 +377,11 @@ export function TokensView() {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <SidePanel open={panelOpen} onClose={() => setPanelOpen(false)} label="Token sets">
-        <PanelHeader
-          title="Token sets"
-          action={
-            <IconButton label="Create token set" onClick={() => setSetDialog("new")}>
-              <Plus size={16} />
-            </IconButton>
-          }
-        />
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          <TreeGroup label="primitives" count={data.primitiveSets.length}>
-            {data.primitiveSets.map((s) => {
-              const count = setIssueCount(s.id);
-              return (
-                <TreeItem
-                  key={s.id}
-                  title={s.name}
-                  active={!semanticView && set?.id === s.id}
-                  onClick={() => selectSet(s.id)}
-                  trailing={
-                    count ? (
-                      <span
-                        className="size-1.5 shrink-0 rounded-full bg-danger"
-                        title={pluralize(count, "issue")}
-                      />
-                    ) : (
-                      <span className="text-xs tabular-nums text-fg-dim">{s.tokens.length}</span>
-                    )
-                  }
-                >
-                  {s.name.replace(/^primitives\//, "")}
-                </TreeItem>
-              );
-            })}
-          </TreeGroup>
-          <TreeGroup label="shared" count={1}>
-            <TreeItem
-              active={semanticView}
-              onClick={() => selectSet(SEMANTIC_SET)}
-              trailing={
-                setIssueCount(SEMANTIC_SET) ? (
-                  <span className="size-1.5 shrink-0 rounded-full bg-danger" />
-                ) : (
-                  <span className="text-xs tabular-nums text-fg-dim">{data.semantic.length}</span>
-                )
-              }
-            >
-              semantic
-            </TreeItem>
-          </TreeGroup>
-        </div>
-        <p className="border-t border-line px-4 py-3 text-xs leading-relaxed text-fg-subtle">
-          Primitive values are edited here. Semantic mappings live in{" "}
-          <button
-            type="button"
-            onClick={() => navigate({ view: "themes" })}
-            className="text-fg-muted underline-offset-2 hover:text-fg hover:underline"
-          >
-            Themes
-          </button>
-          .
-        </p>
-      </SidePanel>
+      <WorkspaceSetPanel
+        open={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        onSelect={selectSet}
+      />
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 md:px-4">
@@ -451,63 +393,39 @@ export function TokensView() {
             <PanelLeft size={16} />
           </IconButton>
           <div className="min-w-0">
-            <h1 className="truncate font-mono text-[14px] text-fg">
+            <h1 className="truncate text-base font-medium text-fg">
               {semanticView ? "semantic" : (set?.name ?? "No sets")}
             </h1>
           </div>
-          <span className="hidden min-w-0 truncate text-[13px] text-fg-subtle md:inline">
-            {subtitle}
-          </span>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            <Button onClick={() => setSetDialog("new")}>New set</Button>
-            {set && <Button onClick={() => setSetDialog("edit")}>Manage set</Button>}
-            {setDialog && (
-              <TokenSetDialog
-                set={setDialog === "edit" ? (set ?? undefined) : undefined}
-                onClose={() => setSetDialog(null)}
-              />
-            )}
-            <Button onClick={() => setImportOpen(true)}>Import JSON</Button>
-            <Button disabled={!visible.length} onClick={() => setBulkOpen(true)}>
-              Bulk edit
-            </Button>
-            {bulkOpen && (
-              <BulkTokensDialog
-                tokens={visible}
-                setId={set?.id ?? null}
-                onClose={() => setBulkOpen(false)}
-              />
-            )}
-            <Select
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-36"
+          <div className="ml-auto flex items-center gap-2">
+            <IconButton
+              label="Search tokens"
+              className="size-8 border border-control-line bg-control"
+              onClick={() => setSearchOpen(!searchOpen)}
             >
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="deprecated">Deprecated</option>
-            </Select>
-            {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Filter tokens"
-              className="w-full sm:w-52"
-            />
-            <Select
-              aria-label="Filter by type"
-              value={typeFilter}
-              onChange={(event) => setTypeFilter(event.target.value as TokenType | "all")}
-              className="w-36"
+              <Search size={17} />
+            </IconButton>
+            <IconButton
+              label="Filter tokens"
+              className="size-8 border border-control-line bg-control"
+              onClick={() => setFiltersOpen(!filtersOpen)}
             >
-              <option value="all">All types</option>
-              {typesPresent.map((type) => (
-                <option key={type} value={type}>
-                  {TYPE_LABELS[type]}
-                </option>
-              ))}
-            </Select>
+              <SlidersHorizontal size={17} />
+            </IconButton>
+            <IconButton
+              label="Import tokens"
+              className="size-8 border border-control-line bg-control"
+              onClick={() => setImportOpen(true)}
+            >
+              <Upload size={17} />
+            </IconButton>
+            <IconButton
+              label="Token set actions"
+              className="size-8 border border-control-line bg-control"
+              onClick={(event) => setActionsAnchor(event.currentTarget)}
+            >
+              <MoreVertical size={17} />
+            </IconButton>
             <Button
               variant="primary"
               onClick={() => navigate({ tokenId: NEW_TOKEN })}
@@ -519,6 +437,91 @@ export function TokensView() {
           </div>
         </div>
 
+        {(searchOpen || filtersOpen || query || typeFilter !== "all" || statusFilter !== "all") && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder="Filter tokens"
+              className="min-w-40 flex-1"
+            />
+            <Select
+              aria-label="Filter by type"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value as TokenType | "all")}
+            >
+              <option value="all">All types</option>
+              {typesPresent.map((type) => (
+                <option key={type} value={type}>
+                  {TYPE_LABELS[type]}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="deprecated">Deprecated</option>
+            </Select>
+            <IconButton
+              label="Clear and close filters"
+              onClick={() => {
+                setSearchOpen(false);
+                setFiltersOpen(false);
+                setQuery("");
+                setTypeFilter("all");
+                setStatusFilter("all");
+              }}
+            >
+              <X size={16} />
+            </IconButton>
+          </div>
+        )}
+        <Menu anchor={actionsAnchor} onClose={() => setActionsAnchor(null)} align="end">
+          <MenuItem
+            disabled={!visible.length}
+            onSelect={() => {
+              setBulkOpen(true);
+              setActionsAnchor(null);
+            }}
+          >
+            Bulk edit tokens
+          </MenuItem>
+          <MenuItem
+            disabled={!set}
+            onSelect={() => {
+              setSetDialog("edit");
+              setActionsAnchor(null);
+            }}
+          >
+            Manage token set
+          </MenuItem>
+          <MenuItem
+            onSelect={() => {
+              setSetDialog("new");
+              setActionsAnchor(null);
+            }}
+          >
+            New token set
+          </MenuItem>
+        </Menu>
+        {setDialog && (
+          <TokenSetDialog
+            set={setDialog === "edit" ? (set ?? undefined) : undefined}
+            onClose={() => setSetDialog(null)}
+          />
+        )}
+        {bulkOpen && (
+          <BulkTokensDialog
+            tokens={visible}
+            setId={set?.id ?? null}
+            onClose={() => setBulkOpen(false)}
+          />
+        )}
+        {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
         <div className="flex min-h-0 flex-1">
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">
             {tokens.length > 0 && (
@@ -634,9 +637,7 @@ export function TokensView() {
                               <td
                                 className={cn(
                                   "sticky left-0 z-10 h-10 border-b border-line px-3",
-                                  isSelected
-                                    ? "bg-selected"
-                                    : "bg-sunken group-hover:bg-hover",
+                                  isSelected ? "bg-selected" : "bg-canvas group-hover:bg-hover",
                                 )}
                               >
                                 {isSelected && (
@@ -804,6 +805,12 @@ export function TokensView() {
               )
             ))}
         </div>
+        <footer
+          className="flex min-h-9 shrink-0 items-center justify-end border-t border-line bg-sidebar px-4 text-xs text-fg-muted"
+          title={subtitle}
+        >
+          {visible.length} tokens · {semanticView ? "semantic" : set?.name} · {state.currentBranch}
+        </footer>
       </section>
     </div>
   );
@@ -904,7 +911,7 @@ function PrimitiveValueCell({
   return (
     <button
       type="button"
-      title={raw === null ? "Edit shadow in the inspector" : "Edit value"}
+      title={raw === null ? "Edit composite value" : "Edit value"}
       onClick={(event) => {
         event.stopPropagation();
         if (raw === null) onOpen();
@@ -941,41 +948,28 @@ function InspectorShell({
   onClose,
   footer,
   children,
+  tabs,
 }: {
   eyebrow: string;
+  tabs?: ReactNode;
   title: string;
   onClose: () => void;
   footer: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <>
-      <div
-        aria-hidden
-        className="fixed inset-0 z-30 bg-overlay animate-fade xl:hidden"
-        onClick={onClose}
-      />
-      <aside
-        aria-label="Token inspector"
-        className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[380px] flex-col border-l border-line bg-sidebar shadow-drawer animate-drawer-right xl:static xl:z-auto xl:w-[340px] xl:max-w-none xl:shrink-0 xl:animate-none xl:shadow-none"
-      >
-        <div className="flex h-[54px] shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
-          <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-[11px] uppercase tracking-[0.04em] text-fg-subtle">
-              {eyebrow}
-            </div>
-            <div className="truncate font-mono text-[13px] text-fg">{title}</div>
-          </div>
-          <IconButton label="Close inspector" onClick={onClose}>
-            <X size={16} />
-          </IconButton>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
-        <div className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-3">
-          {footer}
-        </div>
-      </aside>
-    </>
+    <Modal
+      open
+      onClose={onClose}
+      title={title}
+      description={eyebrow}
+      footer={footer}
+      tabs={tabs}
+      presentation="drawer"
+      width={640}
+    >
+      {children}
+    </Modal>
   );
 }
 
@@ -1206,8 +1200,8 @@ function DeleteDialog({
   );
 }
 
-function PrimitiveInspector({
-  set,
+export function PrimitiveInspector({
+  set: initialSet,
   token,
   tokenPath,
   onClose,
@@ -1219,6 +1213,17 @@ function PrimitiveInspector({
 }) {
   const { data, edit } = useStore();
   const { navigate, toast } = useUI();
+  const [setId, setSetId] = useState(initialSet.id);
+  const set = data.primitiveSets.find((item) => item.id === setId) ?? initialSet;
+  const creatingSemantic = !token && setId === SEMANTIC_SET;
+  const [tab, setTab] = useState("Token");
+  const [extensions, setExtensions] = useState<Record<string, unknown>>(token?.extensions ?? {});
+  const [editorError, setEditorError] = useState("");
+  const [extensionsError, setExtensionsError] = useState("");
+  const [resetVersion, setResetVersion] = useState(0);
+  const category = valueObject(extensions.tokensPlatform)
+    ? String(extensions.tokensPlatform.category ?? "")
+    : "";
   const [path, setPath] = useState(token?.path ?? "");
   const [type, setType] = useState<TokenType>(token?.type ?? "color");
   const [value, setValue] = useState<TokenValue>(token?.value ?? defaultValueFor("color"));
@@ -1233,13 +1238,18 @@ function PrimitiveInspector({
   const usedByBrand = data.brands.some((b) => brandSetIds(b).includes(set.id));
   const pathError = pathProblem(
     trimmed,
-    others.map((t) => t.path),
-    set.name,
-    usedByBrand
-      ? [{ paths: data.semantic.map((t) => t.path), scope: "the semantic contract" }]
-      : [],
+    creatingSemantic ? data.semantic.map((t) => t.path) : others.map((t) => t.path),
+    creatingSemantic ? "semantic" : set.name,
+    creatingSemantic
+      ? data.primitiveSets.map((item) => ({
+          paths: item.tokens.map((t) => t.path),
+          scope: item.name,
+        }))
+      : usedByBrand
+        ? [{ paths: data.semantic.map((t) => t.path), scope: "the semantic contract" }]
+        : [],
   );
-  const valueError = literalProblem(type, value);
+  const valueError = creatingSemantic ? null : literalProblem(type, value);
   const cleaned = cleanValue(type, value);
   const draftPath = trimmed || "new-token";
   const preview = resolveValue(
@@ -1263,12 +1273,14 @@ function PrimitiveInspector({
     type !== token.type ||
     JSON.stringify(cleaned) !== JSON.stringify(token.value) ||
     description.trim() !== token.description ||
+    JSON.stringify(extensions) !== JSON.stringify(token.extensions ?? {}) ||
     deprecated !== (token?.deprecated ?? false);
-  const candidates = others.filter((t) => t.type === type);
+  const candidates = others.filter((t) => compatibleTypes(t.type, type));
   const colorCandidates = others.filter((t) => t.type === "color");
 
   const changeType = (next: TokenType) => {
     setType(next);
+    setEditorError("");
     if (typeof value === "string" && isReference(value.trim())) return;
     setValue(defaultValueFor(next));
   };
@@ -1279,6 +1291,10 @@ function PrimitiveInspector({
     setType(token.type);
     setValue(token.value);
     setDescription(token.description);
+    setExtensions(token.extensions ?? {});
+    setEditorError("");
+    setExtensionsError("");
+    setResetVersion((v) => v + 1);
     setDeprecated(token.deprecated ?? false);
     setSubmitted(false);
   };
@@ -1286,13 +1302,14 @@ function PrimitiveInspector({
   const save = (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (pathError || valueError) return;
+    if (pathError || valueError || editorError || extensionsError) return;
     const next: PrimitiveToken = {
       ...token,
       id: token?.id ?? uid("tok"),
       path: trimmed,
       type,
       value: cleaned,
+      extensions,
       description: description.trim(),
       deprecated,
     };
@@ -1300,6 +1317,10 @@ function PrimitiveInspector({
     const oldPath = token?.path ?? "";
     edit(
       (d) => {
+        if (creatingSemantic) {
+          const { value: _value, ...semantic } = next;
+          return upsertSemantic(d, semantic);
+        }
         const updated = upsertPrimitive(d, set.id, next);
         return rewriting ? renamePrimitiveReferences(updated, set.id, oldPath, next.path) : updated;
       },
@@ -1315,7 +1336,7 @@ function PrimitiveInspector({
           .join(" · "),
       },
     );
-    if (!token) navigate({ tokenId: next.id });
+    onClose();
     toast(
       !token
         ? `Created ${next.path}`
@@ -1335,23 +1356,16 @@ function PrimitiveInspector({
         : set.name,
     });
     setConfirmDelete(false);
-    navigate({ tokenId: null });
+    onClose();
     toast(`Deleted ${token.path}`);
   };
-
-  const shadow = typeof value === "string" ? null : value;
-  const shadowColor =
-    shadow && isReference(shadow.color.trim())
-      ? (resolveValue(setContext(set), shadow.color.trim(), "color", [draftPath]).value as
-          | string
-          | null)
-      : (shadow?.color ?? null);
 
   return (
     <InspectorShell
       eyebrow={token ? `Primitive · ${set.name}` : `New token · ${set.name}`}
-      title={token ? token.path : trimmed || "Untitled token"}
+      title={token ? "Edit Token" : "Create Token"}
       onClose={onClose}
+      tabs={<TokenTabs value={tab} onChange={setTab} />}
       footer={
         <>
           {token && (
@@ -1365,229 +1379,187 @@ function PrimitiveInspector({
           )}
           <div className="ml-auto flex gap-2">
             {token ? (
-              <Button onClick={revert} disabled={!dirty}>
+              <Button onClick={revert} disabled={!dirty && !editorError && !extensionsError}>
                 Revert
               </Button>
             ) : (
               <Button onClick={onClose}>Cancel</Button>
             )}
-            <Button type="submit" form="primitive-form" variant="primary" disabled={!dirty}>
+            <Button
+              type="submit"
+              form="primitive-form"
+              variant="primary"
+              disabled={!dirty || !!editorError || !!extensionsError || !!valueError}
+            >
               {token ? "Save" : "Create token"}
             </Button>
           </div>
         </>
       }
     >
-      <form id="primitive-form" onSubmit={save} className="space-y-4" noValidate>
-        <FormRow
-          label="Name"
-          htmlFor="primitive-path"
-          error={submitted || trimmed ? pathError : null}
-          hint="Dot-separated path, such as color.blue.500."
-        >
-          <TextInput
-            id="primitive-path"
-            autoFocus={!token}
-            spellCheck={false}
-            value={path}
-            onChange={(event) => setPath(event.target.value)}
-            placeholder="color.blue.500"
-            className="font-mono"
-          />
-        </FormRow>
-
-        {token && renaming && !pathError && referenceCount > 0 && (
-          <div className="rounded-lg border border-line-strong bg-sunken p-3">
-            <Checkbox
-              checked={rewrite}
-              onChange={setRewrite}
-              label={`Update ${pluralize(referenceCount, "reference")}`}
-              description={
-                rewrite
-                  ? `Rewrites {${token.path}} to {${trimmed}} in ${set.name} and in brand mappings.`
-                  : `${pluralize(referenceCount, "reference")} will point to a token that no longer exists.`
-              }
-            />
-          </div>
-        )}
-
-        <FormRow label="Type" htmlFor="primitive-type">
-          <Select
-            id="primitive-type"
-            value={type}
-            onChange={(event) => changeType(event.target.value as TokenType)}
+      <div className={tab === "Extensions" ? "mt-5 space-y-3" : "hidden"}>
+        <p className="text-sm text-fg-muted">
+          Optional namespaced metadata, preserved with this token.
+        </p>
+        <JsonValueInput
+          key={resetVersion}
+          label="Token extensions"
+          objectOnly
+          value={extensions}
+          onError={setExtensionsError}
+          onChange={(value) => {
+            if (valueObject(value)) setExtensions(value);
+          }}
+        />
+      </div>
+      {tab !== "Extensions" && extensionsError && (
+        <p role="alert" className="text-xs text-danger">
+          {extensionsError}
+        </p>
+      )}
+      {tab === "Raw" && (
+        <pre className="mt-5 overflow-x-auto rounded-lg border border-line bg-sunken p-4 text-xs">
+          {JSON.stringify(
+            {
+              $type: storageType(type),
+              $value: toDtcgValue(type, cleaned),
+              $description: description,
+              $extensions: typeExtensions(type, extensions),
+              $deprecated: deprecated,
+            },
+            null,
+            2,
+          )}
+        </pre>
+      )}
+      <div className={tab === "Token" ? "" : "hidden"}>
+        <form id="primitive-form" onSubmit={save} className="space-y-4" noValidate>
+          <FormRow
+            label="Token Name *"
+            htmlFor="primitive-path"
+            error={submitted || trimmed ? pathError : null}
+            hint="Dot-separated path, such as color.blue.500."
           >
-            {TOKEN_TYPES.map((option) => (
-              <option key={option} value={option}>
-                {TYPE_LABELS[option]}
-              </option>
-            ))}
-          </Select>
-        </FormRow>
+            <TextInput
+              id="primitive-path"
+              autoFocus={!token}
+              spellCheck={false}
+              value={path}
+              onChange={(event) => setPath(event.target.value)}
+              placeholder="color.blue.500"
+              className="font-mono"
+            />
+          </FormRow>
 
-        {type === "shadow" && (
-          <Segmented
-            label="Shadow value kind"
-            full
-            value={shadow ? "composite" : "alias"}
-            onChange={(kind) => setValue(kind === "composite" ? defaultValueFor("shadow") : "{")}
-            options={[
-              { value: "composite", label: "Composite" },
-              { value: "alias", label: "Alias" },
-            ]}
-          />
-        )}
-
-        {shadow ? (
-          <div>
-            <label
-              htmlFor="shadow-color"
-              className="mb-1.5 block text-xs font-medium text-fg-muted"
-            >
-              Shadow
-            </label>
-            <div className="flex gap-2">
-              <ColorWell
-                color={shadowColor}
-                onPick={(hex) =>
-                  setValue({ ...shadow, color: `${hex}${alphaSuffix(shadow.color)}` })
+          {token && renaming && !pathError && referenceCount > 0 && (
+            <div className="rounded-lg border border-line-strong bg-sunken p-3">
+              <Checkbox
+                checked={rewrite}
+                onChange={setRewrite}
+                label={`Update ${pluralize(referenceCount, "reference")}`}
+                description={
+                  rewrite
+                    ? `Rewrites {${token.path}} to {${trimmed}} in ${set.name} and in brand mappings.`
+                    : `${pluralize(referenceCount, "reference")} will point to a token that no longer exists.`
                 }
               />
-              <TextInput
-                id="shadow-color"
-                spellCheck={false}
-                value={shadow.color}
-                onChange={(event) => setValue({ ...shadow, color: event.target.value })}
-                placeholder="#0f172a29 or {color.gray.900}"
-                className="font-mono"
-              />
             </div>
-            <ReferenceSuggestions
-              value={shadow.color}
-              candidates={colorCandidates}
-              onPick={(reference) => setValue({ ...shadow, color: reference })}
+          )}
+
+          <FormRow label="Token Type *" htmlFor="primitive-type">
+            <TokenTypeSelect id="primitive-type" value={type} onChange={changeType} />
+          </FormRow>
+          {!creatingSemantic && (
+            <TokenValueEditor
+              key={`${type}:${resetVersion}`}
+              type={type}
+              value={value}
+              onChange={setValue}
+              onError={setEditorError}
+              references={candidates.map((t) => t.path)}
             />
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {SHADOW_FIELDS.map(([key, label]) => (
-                <label key={key} className="block">
-                  <span className="mb-1 block text-[11px] text-fg-subtle">{label}</span>
-                  <TextInput
-                    spellCheck={false}
-                    value={shadow[key]}
-                    onChange={(event) =>
-                      setValue({ ...shadow, [key]: event.target.value } as ShadowValue)
-                    }
-                    className="font-mono"
-                  />
-                </label>
-              ))}
-            </div>
-            {valueError || preview.error ? (
-              <p className="mt-1.5 text-xs leading-relaxed text-danger">
-                {valueError ?? preview.error?.message}
-              </p>
-            ) : (
-              <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-line bg-sunken px-2.5 py-2">
-                {preview.value && typeof preview.value !== "string" && (
-                  <ShadowSwatch shadow={preview.value} size={22} />
-                )}
-                <span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">
-                  {preview.value && typeof preview.value !== "string"
-                    ? shadowToCss(preview.value)
-                    : ""}
-                </span>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div>
-            <label
-              htmlFor="primitive-value"
-              className="mb-1.5 block text-xs font-medium text-fg-muted"
+          )}
+          {!creatingSemantic && (valueError || preview.error || editorError) && (
+            <p role="alert" className="text-xs text-danger">
+              {editorError || valueError || preview.error?.message}
+            </p>
+          )}
+          <FormRow label="Description" htmlFor="primitive-description">
+            <TextArea
+              id="primitive-description"
+              rows={3}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="Optional. Exported as $description."
+            />
+          </FormRow>
+          <FormRow label="Token Set *" htmlFor="primitive-set">
+            <Select
+              id="primitive-set"
+              className="h-10"
+              value={setId}
+              disabled={!!token}
+              onChange={(e) => setSetId(e.target.value)}
             >
-              Value
-            </label>
-            <div className="flex gap-2">
-              {type === "color" && (
-                <ColorWell
-                  color={typeof preview.value === "string" ? preview.value : null}
-                  onPick={(hex) =>
-                    setValue(`${hex}${typeof value === "string" ? alphaSuffix(value) : ""}`)
-                  }
-                />
-              )}
-              <TextInput
-                id="primitive-value"
-                spellCheck={false}
-                value={value as string}
-                onChange={(event) => setValue(event.target.value)}
-                placeholder={VALUE_PLACEHOLDERS[type]}
-                aria-invalid={!!valueError}
-                className="font-mono"
-              />
-            </div>
-            <ReferenceSuggestions
-              value={value as string}
-              candidates={candidates}
-              onPick={setValue}
+              {data.primitiveSets.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              <option value={SEMANTIC_SET}>semantic</option>
+            </Select>
+          </FormRow>
+          {creatingSemantic && (
+            <p className="text-sm text-fg-muted">
+              Semantic values are mapped for each brand in Themes after creation.
+            </p>
+          )}
+          <FormRow label="Category" htmlFor="primitive-category">
+            <TextInput
+              id="primitive-category"
+              className="h-10"
+              value={category}
+              placeholder="e.g. colors"
+              onChange={(e) =>
+                setExtensions({
+                  ...extensions,
+                  tokensPlatform: {
+                    ...(valueObject(extensions.tokensPlatform) ? extensions.tokensPlatform : {}),
+                    category: e.target.value,
+                  },
+                })
+              }
             />
-            {valueError && (submitted || (value as string).trim()) ? (
-              <p className="mt-1.5 text-xs leading-relaxed text-danger">{valueError}</p>
-            ) : isReference((value as string).trim()) ? (
-              <div className="mt-2 rounded-lg border border-line bg-sunken px-2.5 py-2">
-                <ResolutionChain resolution={preview} />
-                {preview.error && (
-                  <p className="mt-1 text-xs leading-relaxed text-danger">
-                    {preview.error.message}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="mt-1.5 text-xs leading-relaxed text-fg-subtle">
-                A literal value, or an alias to another {TYPE_LABELS[type].toLowerCase()} token in
-                this set.
-              </p>
-            )}
-          </div>
+          </FormRow>
+          <DeprecationField value={deprecated} onChange={setDeprecated} />
+        </form>
+
+        {token && (
+          <>
+            <UsageList
+              usages={usages}
+              emptyText="No semantic mapping or alias points to this token yet. Map it from Themes."
+            />
+            <section className="mt-6 space-y-1.5 border-t border-line pt-4">
+              <MetaRow label="Stable ID" value={token.id} />
+              <MetaRow label="Source" value={`${tokenPath}primitives/${set.id}.tokens.json`} />
+            </section>
+            <DeleteDialog
+              open={confirmDelete}
+              path={token.path}
+              usages={usages}
+              description={`Removes the token from ${set.name} on this branch.`}
+              onClose={() => setConfirmDelete(false)}
+              onConfirm={remove}
+            />
+          </>
         )}
-
-        <DeprecationField value={deprecated} onChange={setDeprecated} />
-        <FormRow label="Description" htmlFor="primitive-description">
-          <TextArea
-            id="primitive-description"
-            rows={3}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="Optional. Exported as $description."
-          />
-        </FormRow>
-      </form>
-
-      {token && (
-        <>
-          <UsageList
-            usages={usages}
-            emptyText="No semantic mapping or alias points to this token yet. Map it from Themes."
-          />
-          <section className="mt-6 space-y-1.5 border-t border-line pt-4">
-            <MetaRow label="Stable ID" value={token.id} />
-            <MetaRow label="Source" value={`${tokenPath}primitives/${set.id}.tokens.json`} />
-          </section>
-          <DeleteDialog
-            open={confirmDelete}
-            path={token.path}
-            usages={usages}
-            description={`Removes the token from ${set.name} on this branch.`}
-            onClose={() => setConfirmDelete(false)}
-            onConfirm={remove}
-          />
-        </>
-      )}
+      </div>
     </InspectorShell>
   );
 }
 
-function SemanticInspector({
+export function SemanticInspector({
   token,
   onClose,
 }: {
@@ -1596,6 +1568,13 @@ function SemanticInspector({
 }) {
   const { state, data, edit } = useStore();
   const { navigate, toast } = useUI();
+  const [tab, setTab] = useState("Token");
+  const [extensions, setExtensions] = useState<Record<string, unknown>>(token?.extensions ?? {});
+  const [editorError, setEditorError] = useState("");
+  const [resetVersion, setResetVersion] = useState(0);
+  const category = valueObject(extensions.tokensPlatform)
+    ? String(extensions.tokensPlatform.category ?? "")
+    : "";
   const [path, setPath] = useState(token?.path ?? "");
   const [type, setType] = useState<TokenType>(token?.type ?? "color");
   const [description, setDescription] = useState(token?.description ?? "");
@@ -1624,6 +1603,7 @@ function SemanticInspector({
     renaming ||
     type !== token.type ||
     description.trim() !== token.description ||
+    JSON.stringify(extensions) !== JSON.stringify(token.extensions ?? {}) ||
     deprecated !== (token?.deprecated ?? false);
   const rows = token
     ? data.brands.map((brand) => {
@@ -1641,6 +1621,9 @@ function SemanticInspector({
     setPath(token.path);
     setType(token.type);
     setDescription(token.description);
+    setExtensions(token.extensions ?? {});
+    setEditorError("");
+    setResetVersion((v) => v + 1);
     setDeprecated(token.deprecated ?? false);
     setSubmitted(false);
   };
@@ -1648,12 +1631,13 @@ function SemanticInspector({
   const save = (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (pathError) return;
+    if (pathError || editorError) return;
     const next: SemanticToken = {
       ...token,
       id: token?.id ?? uid("sem"),
       path: trimmed,
       type,
+      extensions,
       description: description.trim(),
       deprecated,
     };
@@ -1680,7 +1664,7 @@ function SemanticInspector({
           .join(" · "),
       },
     );
-    if (!token) navigate({ tokenId: next.id });
+    onClose();
     toast(!token ? `Created ${next.path}. Map it for each brand in Themes.` : `Saved ${next.path}`);
   };
 
@@ -1692,15 +1676,16 @@ function SemanticInspector({
       detail: `Semantic contract · mappings removed for ${pluralize(data.brands.length, "brand")}`,
     });
     setConfirmDelete(false);
-    navigate({ tokenId: null });
+    onClose();
     toast(`Deleted ${token.path}`);
   };
 
   return (
     <InspectorShell
       eyebrow={token ? "Semantic · shared contract" : "New semantic token"}
-      title={token ? token.path : trimmed || "Untitled token"}
+      title={token ? "Edit Token" : "Create Token"}
       onClose={onClose}
+      tabs={<TokenTabs value={tab} onChange={setTab} />}
       footer={
         <>
           {token && (
@@ -1714,157 +1699,208 @@ function SemanticInspector({
           )}
           <div className="ml-auto flex gap-2">
             {token ? (
-              <Button onClick={revert} disabled={!dirty}>
+              <Button onClick={revert} disabled={!dirty && !editorError}>
                 Revert
               </Button>
             ) : (
               <Button onClick={onClose}>Cancel</Button>
             )}
-            <Button type="submit" form="semantic-form" variant="primary" disabled={!dirty}>
+            <Button
+              type="submit"
+              form="semantic-form"
+              variant="primary"
+              disabled={!dirty || !!editorError}
+            >
               {token ? "Save" : "Create token"}
             </Button>
           </div>
         </>
       }
     >
-      <form id="semantic-form" onSubmit={save} className="space-y-4" noValidate>
-        <FormRow
-          label="Name"
-          htmlFor="semantic-path"
-          error={submitted || trimmed ? pathError : null}
-          hint="Describe intent, not appearance: color.text.muted rather than color.gray."
-        >
-          <TextInput
-            id="semantic-path"
-            autoFocus={!token}
-            spellCheck={false}
-            value={path}
-            onChange={(event) => setPath(event.target.value)}
-            placeholder="color.text.muted"
-            className="font-mono"
-          />
-        </FormRow>
+      <div className={tab === "Extensions" ? "space-y-3" : "hidden"}>
+        <p className="text-sm text-fg-muted">
+          Optional namespaced metadata, preserved with this token.
+        </p>
+        <JsonValueInput
+          key={resetVersion}
+          objectOnly
+          label="Token extensions"
+          value={extensions}
+          onError={setEditorError}
+          onChange={(next) => {
+            if (valueObject(next)) setExtensions(next);
+          }}
+        />
+      </div>
+      {tab !== "Extensions" && editorError && (
+        <p role="alert" className="text-xs text-danger">
+          {editorError}
+        </p>
+      )}
+      {tab === "Raw" && (
+        <pre className="overflow-auto rounded-lg border border-line bg-sunken p-4 text-xs">
+          {JSON.stringify(
+            {
+              type,
+              description,
+              extensions,
+              deprecated,
+              mappings: Object.fromEntries(rows.map((row) => [row.brand.name, row.raw])),
+            },
+            null,
+            2,
+          )}
+        </pre>
+      )}
+      <div className={tab === "Token" ? "" : "hidden"}>
+        <form id="semantic-form" onSubmit={save} className="space-y-4" noValidate>
+          <FormRow
+            label="Token Name *"
+            htmlFor="semantic-path"
+            error={submitted || trimmed ? pathError : null}
+            hint="Describe intent, not appearance: color.text.muted rather than color.gray."
+          >
+            <TextInput
+              id="semantic-path"
+              autoFocus={!token}
+              spellCheck={false}
+              value={path}
+              onChange={(event) => setPath(event.target.value)}
+              placeholder="color.text.muted"
+              className="font-mono"
+            />
+          </FormRow>
 
-        {token && renaming && !pathError && referenceCount > 0 && (
-          <div className="rounded-lg border border-line-strong bg-sunken p-3">
-            <Checkbox
-              checked={rewrite}
-              onChange={setRewrite}
-              label={`Update ${pluralize(referenceCount, "mapping")} that alias it`}
-              description={
-                rewrite
-                  ? `Rewrites {${token.path}} to {${trimmed}} in every brand.`
-                  : `${pluralize(referenceCount, "mapping")} will point to a token that no longer exists.`
+          {token && renaming && !pathError && referenceCount > 0 && (
+            <div className="rounded-lg border border-line-strong bg-sunken p-3">
+              <Checkbox
+                checked={rewrite}
+                onChange={setRewrite}
+                label={`Update ${pluralize(referenceCount, "mapping")} that alias it`}
+                description={
+                  rewrite
+                    ? `Rewrites {${token.path}} to {${trimmed}} in every brand.`
+                    : `${pluralize(referenceCount, "mapping")} will point to a token that no longer exists.`
+                }
+              />
+            </div>
+          )}
+
+          <FormRow
+            label="Token Type *"
+            htmlFor="semantic-type"
+            hint={
+              token && type !== token.type
+                ? `Mappings that point to non-${TYPE_LABELS[type].toLowerCase()} tokens will be flagged.`
+                : undefined
+            }
+          >
+            <TokenTypeSelect id="semantic-type" value={type} onChange={setType} />
+          </FormRow>
+
+          <FormRow label="Description" htmlFor="semantic-description">
+            <TextArea
+              id="semantic-description"
+              rows={3}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="When should designers and engineers use this token?"
+            />
+          </FormRow>
+          <FormRow label="Token Set">
+            <TextInput value="semantic" disabled />
+          </FormRow>
+          <FormRow label="Category" htmlFor="semantic-category">
+            <TextInput
+              id="semantic-category"
+              value={category}
+              placeholder="e.g. colors"
+              onChange={(e) =>
+                setExtensions({
+                  ...extensions,
+                  tokensPlatform: {
+                    ...(valueObject(extensions.tokensPlatform) ? extensions.tokensPlatform : {}),
+                    category: e.target.value,
+                  },
+                })
               }
             />
+          </FormRow>
+          <DeprecationField value={deprecated} onChange={setDeprecated} />
+        </form>
+
+        <section className="mt-6">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-xs font-medium text-fg-muted">Brand mappings</h3>
+            {token && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => navigate({ view: "themes", focusTokenId: token.id, brandId: null })}
+              >
+                Edit in Themes
+                <ArrowUpRight size={13} />
+              </Button>
+            )}
           </div>
-        )}
-
-        <FormRow
-          label="Type"
-          htmlFor="semantic-type"
-          hint={
-            token && type !== token.type
-              ? `Mappings that point to non-${TYPE_LABELS[type].toLowerCase()} tokens will be flagged.`
-              : undefined
-          }
-        >
-          <Select
-            id="semantic-type"
-            value={type}
-            onChange={(event) => setType(event.target.value as TokenType)}
-          >
-            {TOKEN_TYPES.map((option) => (
-              <option key={option} value={option}>
-                {TYPE_LABELS[option]}
-              </option>
-            ))}
-          </Select>
-        </FormRow>
-
-        <DeprecationField value={deprecated} onChange={setDeprecated} />
-        <FormRow label="Description" htmlFor="semantic-description">
-          <TextArea
-            id="semantic-description"
-            rows={3}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="When should designers and engineers use this token?"
-          />
-        </FormRow>
-      </form>
-
-      <section className="mt-6">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="text-xs font-medium text-fg-muted">Brand mappings</h3>
-          {token && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => navigate({ view: "themes", focusTokenId: token.id, brandId: null })}
-            >
-              Edit in Themes
-              <ArrowUpRight size={13} />
-            </Button>
-          )}
-        </div>
-        {token ? (
-          <ul className="space-y-2">
-            {rows.map(({ brand, raw, resolution }) => (
-              <li key={brand.id} className="rounded-lg border border-line bg-sunken p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-2 text-[13px] text-fg">
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: brand.color }}
-                    />
-                    <span className="truncate">{brand.name}</span>
-                  </span>
-                  {raw ? (
-                    <RefPill tone={resolution.error ? "error" : "default"}>{raw}</RefPill>
-                  ) : (
-                    <RefPill tone="error" className="border-dashed">
-                      Not mapped
-                    </RefPill>
+          {token ? (
+            <ul className="space-y-2">
+              {rows.map(({ brand, raw, resolution }) => (
+                <li key={brand.id} className="rounded-lg border border-line bg-sunken p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-2 text-[13px] text-fg">
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: brand.color }}
+                      />
+                      <span className="truncate">{brand.name}</span>
+                    </span>
+                    {raw ? (
+                      <RefPill tone={resolution.error ? "error" : "default"}>{raw}</RefPill>
+                    ) : (
+                      <RefPill tone="error" className="border-dashed">
+                        Not mapped
+                      </RefPill>
+                    )}
+                  </div>
+                  {raw && <ResolutionChain resolution={resolution} className="mt-1.5" />}
+                  {resolution.error && raw && (
+                    <p className="mt-1 text-xs leading-relaxed text-danger">
+                      {resolution.error.message}
+                    </p>
                   )}
-                </div>
-                {raw && <ResolutionChain resolution={resolution} className="mt-1.5" />}
-                {resolution.error && raw && (
-                  <p className="mt-1 text-xs leading-relaxed text-danger">
-                    {resolution.error.message}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-xs leading-relaxed text-fg-subtle">
-            New semantic tokens start unmapped in all {pluralize(data.brands.length, "brand")} and
-            are flagged until you map them in Themes.
-          </p>
-        )}
-      </section>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs leading-relaxed text-fg-subtle">
+              New semantic tokens start unmapped in all {pluralize(data.brands.length, "brand")} and
+              are flagged until you map them in Themes.
+            </p>
+          )}
+        </section>
 
-      {token && (
-        <>
-          <UsageList usages={usages} emptyText="No other semantic mapping aliases this token." />
-          <section className="mt-6 space-y-1.5 border-t border-line pt-4">
-            <MetaRow label="Stable ID" value={token.id} />
-            <MetaRow
-              label="Source"
-              value={`${normalizeDir(state.settings.tokenPath)}semantic/contract.json`}
+        {token && (
+          <>
+            <UsageList usages={usages} emptyText="No other semantic mapping aliases this token." />
+            <section className="mt-6 space-y-1.5 border-t border-line pt-4">
+              <MetaRow label="Stable ID" value={token.id} />
+              <MetaRow
+                label="Source"
+                value={`${normalizeDir(state.settings.tokenPath)}semantic/contract.json`}
+              />
+            </section>
+            <DeleteDialog
+              open={confirmDelete}
+              path={token.path}
+              usages={usages}
+              description={`Removes the token from the shared contract and its mappings in ${pluralize(data.brands.length, "brand")}.`}
+              onClose={() => setConfirmDelete(false)}
+              onConfirm={remove}
             />
-          </section>
-          <DeleteDialog
-            open={confirmDelete}
-            path={token.path}
-            usages={usages}
-            description={`Removes the token from the shared contract and its mappings in ${pluralize(data.brands.length, "brand")}.`}
-            onClose={() => setConfirmDelete(false)}
-            onConfirm={remove}
-          />
-        </>
-      )}
+          </>
+        )}
+      </div>
     </InspectorShell>
   );
 }
